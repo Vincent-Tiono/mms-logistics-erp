@@ -12,9 +12,14 @@ import {
   ensureFuelKursTables,
   ensureFuelTables,
   ensureJisdorTable,
+  ensureKontrakCustomerContractsTable,
+  ensureKontrakVendorContractsTable,
   ensureKursTengahTable,
   ensureShipperLaytimeColumn,
+  ensureSibargesSpotDedicatedColumn,
   ensureSpalTable,
+  ensureSpalVendorContractsTable,
+  ensureTradingTable,
   ensureVendorTable,
   ensureVesselScheduleColumns,
 } from "./config/database.js";
@@ -32,6 +37,7 @@ import { shipperRoutes } from "./routes/shipper.js";
 import { sibargesRoutes } from "./routes/sibarges.js";
 import { spalRoutes } from "./routes/spal.js";
 import { tluOperationRoutes } from "./routes/tlu-operation.js";
+import { tradingRoutes } from "./routes/trading.js";
 import { userRoutes } from "./routes/users.js";
 import { vendorRoutes } from "./routes/vendor.js";
 import { vesselRoutes } from "./routes/vessel.js";
@@ -55,11 +61,18 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(fastifyFormbody);
-  await app.register(fastifyMultipart, { attachFieldsToBody: "keyValues" });
+  // No attachFieldsToBody: every multipart route parses manually via
+  // req.isMultipart() + req.file() (see spal.ts, vendor.ts, sibarges.ts,
+  // etc). attachFieldsToBody runs a preValidation hook that fully drains
+  // the request stream before the handler runs, so a handler's own
+  // req.file() call re-pipes an already-consumed stream and silently gets
+  // no file part back.
+  await app.register(fastifyMultipart);
 
   await app.register(authRoutes);
   await app.register(userRoutes);
   await app.register(vesselRoutes);
+  await app.register(tradingRoutes);
   await app.register(shipperRoutes);
   await app.register(vendorRoutes);
   await app.register(bargesRoutes);
@@ -76,6 +89,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await ensureVesselScheduleColumns(dbPool("databarging"));
   await ensureShipperLaytimeColumn(dbPool("databarging"));
+  await ensureSibargesSpotDedicatedColumn(dbPool("databarging"));
   await ensureVendorTable(dbPool("databarging"));
   await ensureCoalBargingDatabase();
   await ensureFuelTables(dbPool("databarging"));
@@ -83,6 +97,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await ensureJisdorTable(dbPool("databarging"));
   await ensureKursTengahTable(dbPool("databarging"));
   await ensureSpalTable(dbPool("databarging"));
+  await ensureSpalVendorContractsTable(dbPool("databarging"));
+  await ensureKontrakVendorContractsTable(dbPool("databarging"));
+  await ensureKontrakCustomerContractsTable(dbPool("databarging"));
+  await ensureTradingTable(dbPool("databarging"));
 
   return app;
 }

@@ -1,5 +1,14 @@
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { buildCsvLine, parseCsv } from "../lib/csv-parser.js";
+import {
+  cleanAnchorage,
+  cleanTerm,
+  clean,
+  stowageOrSum,
+  toDate,
+  toDateTime,
+  toDecimal,
+} from "../lib/vessel-fields.js";
 
 export type ActionResult =
   | { ok: true; msg: string }
@@ -42,60 +51,6 @@ export interface VesselInput {
   loading_rate_kontrak: string;
 }
 
-const ANCHORAGES = ["MUARA BERAU", "MUARA JAWA", "PRIMA ANCHORAGE"];
-const TERMS = ["FOB", "FAS", "CIF"];
-
-function clean(s: string | undefined): string {
-  return (s ?? "").trim();
-}
-
-function cleanAnchorage(s: string | undefined): string {
-  const value = clean(s).toUpperCase();
-  return ANCHORAGES.includes(value) ? value : "";
-}
-
-function cleanTerm(s: string | undefined): string {
-  const value = clean(s).toUpperCase();
-  return TERMS.includes(value) ? value : "";
-}
-
-function toDate(s: string | undefined): string | null {
-  const v = clean(s);
-  if (v === "") return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-
-  const ts = Date.parse(v);
-  if (!Number.isNaN(ts)) return new Date(ts).toISOString().slice(0, 10);
-  return null;
-}
-
-function toDateTime(s: string | undefined): string | null {
-  const v = clean(s);
-  if (v === "") return null;
-
-  const m = v.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?$/);
-  if (m) return `${m[1]} ${m[2]}${m[3] ?? ":00"}`;
-
-  const ts = Date.parse(v);
-  if (!Number.isNaN(ts)) {
-    return new Date(ts).toISOString().slice(0, 19).replace("T", " ");
-  }
-  return null;
-}
-
-function toDecimal(s: string | undefined): number {
-  const v = clean(s);
-  if (v === "" || v === "-") return 0;
-  const stripped = v.replace(/[, ]/g, "");
-  const n = Number(stripped);
-  return stripped !== "" && Number.isFinite(n) ? n : 0;
-}
-
-function stowageOrSum(rawStowage: string, single: number, blending: number) {
-  const stowage = toDecimal(rawStowage);
-  return stowage === 0 ? single + blending : stowage;
-}
-
 export async function listVessels(
   pool: Pool,
   keyword: string
@@ -114,7 +69,10 @@ export async function listVessels(
   }
   sql += " ORDER BY created_at DESC, no_pk DESC LIMIT 500";
 
-  const [rows] = await pool.query<(VesselRow & RowDataPacket)[]>(sql, params);
+  const [rows] = await pool.query<(VesselRow & RowDataPacket)[]>(
+    { sql, dateStrings: true },
+    params
+  );
   return rows;
 }
 
@@ -126,57 +84,55 @@ export async function createVessel(
   const no_si_vessel = clean(input.no_si_vessel);
   const buyer = clean(input.buyer);
   const mothervessel = clean(input.mothervessel);
-  const anchorage = cleanAnchorage(input.anchorage);
+  const anchorage = await cleanAnchorage(pool, input.anchorage);
   const term = cleanTerm(input.term);
 
   if (
     !no_pk ||
     !no_si_vessel ||
     !buyer ||
-    !mothervessel ||
     !anchorage ||
     !term
   ) {
     return {
       ok: false,
-      msg: "No. Reff, No SI Vessel, Buyer, MotherVessel, Anchorage, dan Term wajib diisi.",
+      msg: "No. Reff, No SI Vessel, Buyer, Anchorage, dan Term wajib diisi.",
     };
-  }
-
-  const [existing] = await pool.query<RowDataPacket[]>(
-    "SELECT COUNT(*) AS c FROM vessel WHERE no_pk=?",
-    [no_pk]
-  );
-  if (Number(existing[0]?.c ?? 0) > 0) {
-    return { ok: false, msg: "No. Reff sudah ada. Harus unik." };
   }
 
   const single = toDecimal(input.single_mt);
   const blending = toDecimal(input.blending_mt);
   const stowage = stowageOrSum(input.stowageplan_mt, single, blending);
 
-  await pool.query(
-    `INSERT INTO vessel
-      (no_pk, no_si_vessel, buyer, mothervessel, anchorage, term, laycan_start, laycan_end, ta_vessel, pkk, rkbm, single_mt, blending_mt, stowageplan_mt, loading_rate_kontrak)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [
-      no_pk,
-      no_si_vessel,
-      buyer,
-      mothervessel,
-      anchorage,
-      term,
-      toDate(input.laycan_start),
-      toDate(input.laycan_end),
-      toDateTime(input.ta_vessel),
-      toDateTime(input.pkk),
-      toDateTime(input.rkbm),
-      single,
-      blending,
-      stowage,
-      toDecimal(input.loading_rate_kontrak),
-    ]
-  );
+  try {
+    await pool.query(
+      `INSERT INTO vessel
+        (no_pk, no_si_vessel, buyer, mothervessel, anchorage, term, laycan_start, laycan_end, ta_vessel, pkk, rkbm, single_mt, blending_mt, stowageplan_mt, loading_rate_kontrak)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        no_pk,
+        no_si_vessel,
+        buyer,
+        mothervessel,
+        anchorage,
+        term,
+        toDate(input.laycan_start),
+        toDate(input.laycan_end),
+        toDateTime(input.ta_vessel),
+        toDateTime(input.pkk),
+        toDateTime(input.rkbm),
+        single,
+        blending,
+        stowage,
+        toDecimal(input.loading_rate_kontrak),
+      ]
+    );
+  } catch (err) {
+    if (err && typeof err === "object" && "code" in err && err.code === "ER_DUP_ENTRY") {
+      return { ok: false, msg: "No. Reff sudah ada. Harus unik." };
+    }
+    throw err;
+  }
 
   return { ok: true, msg: "Data vessel berhasil ditambah." };
 }
@@ -189,18 +145,25 @@ export async function updateVessel(
   const no_si_vessel = clean(input.no_si_vessel);
   const buyer = clean(input.buyer);
   const mothervessel = clean(input.mothervessel);
-  const anchorage = cleanAnchorage(input.anchorage);
+  const anchorage = await cleanAnchorage(pool, input.anchorage);
   const term = cleanTerm(input.term);
 
   if (
     !no_pk ||
     !no_si_vessel ||
     !buyer ||
-    !mothervessel ||
     !anchorage ||
     !term
   ) {
     return { ok: false, msg: "Data update tidak valid." };
+  }
+
+  const [existing] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS c FROM vessel WHERE no_pk=?",
+    [no_pk]
+  );
+  if (Number(existing[0]?.c ?? 0) === 0) {
+    return { ok: false, msg: "No. Reff tidak ditemukan." };
   }
 
   const single = toDecimal(input.single_mt);
@@ -336,14 +299,13 @@ export async function importVesselCsv(
     const no_si_vessel = clean(cell(row, "no_si_vessel"));
     const buyer = clean(cell(row, "buyer"));
     const mothervessel = clean(cell(row, "mothervessel"));
-    const anchorage = cleanAnchorage(cell(row, "anchorage"));
+    const anchorage = await cleanAnchorage(pool, cell(row, "anchorage"));
     const term = cleanTerm(cell(row, "term"));
 
     if (
       !no_pk ||
       !no_si_vessel ||
       !buyer ||
-      !mothervessel ||
       !anchorage ||
       !term
     ) {

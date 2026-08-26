@@ -9,6 +9,7 @@ export interface Target {
     createUser: string;
     logout: string;
     vessel: string;
+    trading: string;
     shipper: string;
     vendor: string;
     barges: string;
@@ -35,6 +36,7 @@ export const targets: Target[] = [
       createUser: "/create-user",
       logout: "/logout",
       vessel: "/vessel",
+      trading: "/trading",
       shipper: "/shipper",
       vendor: "/vendor",
       barges: "/barges",

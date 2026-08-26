@@ -1,0 +1,452 @@
+<%- include('partials/header', { pageTitle: 'Trading', username, divisi }) %>
+<%- include('partials/sidebar', { divisi }) %>
+
+<div class="content">
+
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h4 class="m-0">Trading</h4>
+    <div class="d-flex gap-2" style="max-width:420px; width:100%;">
+      <input id="searchBox" type="text" class="form-control form-control-sm"
+             placeholder="Search (No. Reff / No. SI / Buyer / Mother Vessel / Anchorage / Jetty / Term)">
+      <button id="btnReset" class="btn btn-sm btn-outline-secondary" type="button">Reset</button>
+    </div>
+  </div>
+
+  <div id="alertBox" class="alert d-none" role="alert"></div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div>
+          <h6 class="mb-1">Import CSV</h6>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          <a class="btn btn-sm btn-outline-primary" href="/trading?download=trading_template">Download Template CSV</a>
+          <% if ((divisi || '').toUpperCase() === 'IT') { %>
+          <form id="formImport" class="d-flex gap-2 align-items-center">
+            <input type="file" name="csv" id="csvFile" class="form-control form-control-sm" accept=".csv" required>
+            <button class="btn btn-sm btn-primary" type="submit">Import</button>
+          </form>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header card-toggle d-flex justify-content-between align-items-center" role="button"
+         data-bs-toggle="collapse" data-bs-target="#collapseInputTrading" aria-expanded="false" aria-controls="collapseInputTrading">
+      <h6 class="m-0">Input Trading</h6>
+      <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>
+    <div class="collapse" id="collapseInputTrading">
+    <div class="card-body">
+
+      <form id="formCreate" class="row g-2">
+        <div class="col-md-2">
+          <label class="form-label">No. Reff</label>
+          <input name="no_pk" class="form-control" placeholder="G.25-052" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">No. SI</label>
+          <input name="no_si_vessel" class="form-control" placeholder="060" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Buyer</label>
+          <input name="buyer" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Mother Vessel</label>
+          <input name="mothervessel" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Anchorage / Discharge Jetty</label>
+          <select name="anchorage" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <option value="MUARA BERAU">MUARA BERAU</option>
+            <option value="MUARA JAWA">MUARA JAWA</option>
+            <option value="PRIMA ANCHORAGE">PRIMA ANCHORAGE</option>
+            <% (jetties || []).forEach(j => { %>
+            <option value="<%= j.jetty %>"><%= j.jetty %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Term</label>
+          <select name="term" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <option value="FOB">FOB</option>
+            <option value="FAS">FAS</option>
+            <option value="CIF">CIF</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Laycan Start</label>
+          <input name="laycan_start" type="date" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Laycan End</label>
+          <input name="laycan_end" type="date" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">TA Vessel</label>
+          <input name="ta_vessel" type="datetime-local" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">PKK</label>
+          <input name="pkk" type="datetime-local" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">RKBM</label>
+          <input name="rkbm" type="datetime-local" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Single (MT)</label>
+          <input name="single_mt" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Blending (MT)</label>
+          <input name="blending_mt" class="form-control">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Stowage Plan (MT)</label>
+          <input name="stowageplan_mt" class="form-control" placeholder="auto=Single+Blending">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Loading Rate Kontrak</label>
+          <input name="loading_rate_kontrak" class="form-control">
+        </div>
+        <div class="col-12">
+          <button class="btn btn-success" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      <h6 class="mb-3">Data Trading</h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th style="min-width:120px;">No. Reff</th>
+              <th style="min-width:90px;">No. SI</th>
+              <th style="min-width:140px;">Buyer</th>
+              <th style="min-width:180px;">Mother Vessel</th>
+              <th style="min-width:170px; white-space:nowrap;">Anchorage / Discharge Jetty</th>
+              <th style="min-width:100px;">Term</th>
+              <th style="min-width:130px;">Laycan Start</th>
+              <th style="min-width:130px;">Laycan End</th>
+              <th style="min-width:150px;">TA Vessel</th>
+              <th style="min-width:150px;">PKK</th>
+              <th style="min-width:150px;">RKBM</th>
+              <th style="min-width:110px;">Single</th>
+              <th style="min-width:110px;">Blending</th>
+              <th style="min-width:120px;">Stowage Plan</th>
+              <th style="min-width:150px;">Loading Rate</th>
+              <th style="width:190px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="16" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+        <div class="d-flex align-items-center gap-2 small text-muted">
+          Show
+          <select id="tradingPageSize" class="form-select form-select-sm" style="width:auto;">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+          entries (<span id="tradingPageInfo">Showing 0 to 0 of 0 entries</span>)
+        </div>
+        <nav>
+          <ul class="pagination pagination-sm mb-0" id="tradingPageButtons"></ul>
+        </nav>
+      </div>
+
+      <% if ((divisi || '').toUpperCase() === 'IT') { %>
+      <div class="d-flex justify-content-end mt-3">
+        <button class="btn btn-sm btn-danger" id="btnDeleteAll" type="button">Delete All</button>
+      </div>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const ANCHORAGE_OPTIONS = ['MUARA BERAU', 'MUARA JAWA', 'PRIMA ANCHORAGE']
+  .concat((<%- JSON.stringify((jetties || []).map(j => j.jetty)) %>));
+
+const alertBox = document.getElementById('alertBox');
+
+function showAlert(type, msg){
+  alertBox.className = 'alert alert-' + type;
+  alertBox.textContent = msg;
+  alertBox.classList.remove('d-none');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function hideAlert(){
+  alertBox.classList.add('d-none');
+}
+
+function escapeHtml(s){
+  return String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+async function postAjax(payload){
+  const form = new URLSearchParams(payload);
+  const res = await fetch('/trading', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+    body: form.toString()
+  });
+  return await res.json();
+}
+
+const tbody = document.getElementById('tbody');
+
+function toDatetimeLocal(v){
+  return (v ?? '').toString().trim().replace(' ', 'T').slice(0, 16);
+}
+
+function rowTemplate(r){
+  const no_pk = escapeHtml(r.no_pk);
+  const terms = ['FOB', 'FAS', 'CIF'];
+
+  const anchorageOpts = ANCHORAGE_OPTIONS.map(a =>
+    `<option value="${a}" ${a === r.anchorage ? 'selected' : ''}>${a}</option>`
+  ).join('');
+  const termOpts = terms.map(t =>
+    `<option value="${t}" ${t === r.term ? 'selected' : ''}>${t}</option>`
+  ).join('');
+
+  return `
+  <tr data-pk="${no_pk}">
+    <td><input class="form-control form-control-sm" value="${no_pk}" disabled></td>
+    <td><input class="form-control form-control-sm" name="no_si_vessel" value="${escapeHtml(r.no_si_vessel)}"></td>
+    <td><input class="form-control form-control-sm" name="buyer" value="${escapeHtml(r.buyer)}"></td>
+    <td><input class="form-control form-control-sm" name="mothervessel" value="${escapeHtml(r.mothervessel)}"></td>
+    <td><select class="form-select form-select-sm" name="anchorage"><option value="">-- pilih --</option>${anchorageOpts}</select></td>
+    <td><select class="form-select form-select-sm" name="term"><option value="">-- pilih --</option>${termOpts}</select></td>
+    <td><input class="form-control form-control-sm" type="date" name="laycan_start" value="${escapeHtml(r.laycan_start ?? '')}"></td>
+    <td><input class="form-control form-control-sm" type="date" name="laycan_end" value="${escapeHtml(r.laycan_end ?? '')}"></td>
+    <td><input class="form-control form-control-sm" type="datetime-local" name="ta_vessel" value="${escapeHtml(toDatetimeLocal(r.ta_vessel))}"></td>
+    <td><input class="form-control form-control-sm" type="datetime-local" name="pkk" value="${escapeHtml(toDatetimeLocal(r.pkk))}"></td>
+    <td><input class="form-control form-control-sm" type="datetime-local" name="rkbm" value="${escapeHtml(toDatetimeLocal(r.rkbm))}"></td>
+    <td><input class="form-control form-control-sm" name="single_mt" value="${escapeHtml(r.single_mt)}"></td>
+    <td><input class="form-control form-control-sm" name="blending_mt" value="${escapeHtml(r.blending_mt)}"></td>
+    <td><input class="form-control form-control-sm" name="stowageplan_mt" value="${escapeHtml(r.stowageplan_mt)}"></td>
+    <td><input class="form-control form-control-sm" name="loading_rate_kontrak" value="${escapeHtml(r.loading_rate_kontrak)}"></td>
+    <td class="d-flex gap-2">
+      <button class="btn btn-sm btn-primary btnUpdate" type="button">Update</button>
+      <button class="btn btn-sm btn-outline-danger btnDelete" type="button">Delete</button>
+    </td>
+  </tr>`;
+}
+
+let tradingPageSize = 10;
+let tradingCurrentPage = 1;
+let tradingRows = [];
+
+const tradingPageInfo = document.getElementById('tradingPageInfo');
+const tradingPageSizeSelect = document.getElementById('tradingPageSize');
+const tradingPageButtons = document.getElementById('tradingPageButtons');
+
+function renderTradingPage(page){
+  const totalRows = tradingRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / tradingPageSize));
+  tradingCurrentPage = Math.min(Math.max(page, 1), totalPages);
+
+  const start = (tradingCurrentPage - 1) * tradingPageSize;
+  const end = Math.min(start + tradingPageSize, totalRows);
+  const pageRows = tradingRows.slice(start, end);
+
+  tbody.innerHTML = pageRows.length
+    ? pageRows.map(rowTemplate).join('')
+    : `<tr><td colspan="16" class="text-center text-muted">No data</td></tr>`;
+
+  tradingPageInfo.textContent = `Showing ${totalRows === 0 ? 0 : start + 1} to ${end} of ${totalRows} entries`;
+  renderTradingPageButtons(totalPages);
+}
+
+function renderTradingPageButtons(totalPages){
+  function pageItem(label, page, opts = {}){
+    const cls = 'page-item' + (opts.disabled ? ' disabled' : '') + (opts.active ? ' active' : '');
+    return `<li class="${cls}"><button class="page-link" type="button" data-page="${page}">${label}</button></li>`;
+  }
+
+  const btns = [];
+  btns.push(pageItem('&laquo;', 1, { disabled: tradingCurrentPage === 1 }));
+  btns.push(pageItem('&lsaquo;', tradingCurrentPage - 1, { disabled: tradingCurrentPage === 1 }));
+
+  const windowSize = 5;
+  let startPage = Math.max(1, tradingCurrentPage - Math.floor(windowSize / 2));
+  let endPage = Math.min(totalPages, startPage + windowSize - 1);
+  startPage = Math.max(1, endPage - windowSize + 1);
+
+  for (let p = startPage; p <= endPage; p++){
+    btns.push(pageItem(String(p), p, { active: p === tradingCurrentPage }));
+  }
+
+  btns.push(pageItem('&rsaquo;', tradingCurrentPage + 1, { disabled: tradingCurrentPage === totalPages }));
+  btns.push(pageItem('&raquo;', totalPages, { disabled: tradingCurrentPage === totalPages }));
+
+  tradingPageButtons.innerHTML = btns.join('');
+}
+
+tradingPageButtons.addEventListener('click', (e) => {
+  const item = e.target.closest('.page-item');
+  const btn = e.target.closest('button[data-page]');
+  if (!btn || !item || item.classList.contains('disabled') || item.classList.contains('active')) return;
+  renderTradingPage(Number(btn.getAttribute('data-page')));
+});
+
+tradingPageSizeSelect.addEventListener('change', () => {
+  tradingPageSize = Number(tradingPageSizeSelect.value);
+  renderTradingPage(1);
+});
+
+async function loadTradings(q=''){
+  const res = await fetch('/trading?ajax=1&action=list&q=' + encodeURIComponent(q));
+  const r = await res.json();
+  if (!r.ok){
+    tradingRows = [];
+    tbody.innerHTML = `<tr><td colspan="16" class="text-center text-danger">${escapeHtml(r.msg || 'Error')}</td></tr>`;
+    tradingPageInfo.textContent = 'Showing 0 to 0 of 0 entries';
+    tradingPageButtons.innerHTML = '';
+    return;
+  }
+  tradingRows = r.data || [];
+  renderTradingPage(1);
+}
+
+const searchBox = document.getElementById('searchBox');
+const btnReset  = document.getElementById('btnReset');
+
+let t = null;
+searchBox.addEventListener('input', () => {
+  hideAlert();
+  clearTimeout(t);
+  t = setTimeout(() => loadTradings(searchBox.value.trim()), 250);
+});
+
+btnReset.addEventListener('click', () => {
+  searchBox.value = '';
+  hideAlert();
+  loadTradings('');
+});
+
+const formCreate = document.getElementById('formCreate');
+formCreate.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  hideAlert();
+
+  const fd = new FormData(formCreate);
+  const payload = { action: 'create' };
+  for (const [k, v] of fd.entries()) payload[k] = v.toString().trim();
+
+  const r = await postAjax(payload);
+  if (r.ok){
+    showAlert('success', r.msg || 'OK');
+    formCreate.reset();
+    loadTradings(searchBox.value.trim());
+  } else {
+    showAlert('danger', r.msg || 'Gagal');
+  }
+});
+
+tbody.addEventListener('click', async (e) => {
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  const no_pk = tr.getAttribute('data-pk') || '';
+
+  if (e.target.classList.contains('btnUpdate')){
+    hideAlert();
+    const payload = { action: 'update', no_pk };
+    tr.querySelectorAll('input[name], select[name]').forEach(el => {
+      payload[el.name] = el.value.trim();
+    });
+
+    const r = await postAjax(payload);
+    if (r.ok){
+      showAlert('success', r.msg || 'Updated');
+      loadTradings(searchBox.value.trim());
+    } else {
+      showAlert('danger', r.msg || 'Gagal update');
+    }
+  }
+
+  if (e.target.classList.contains('btnDelete')){
+    hideAlert();
+    if (!no_pk) return;
+    if (!confirm('Hapus trading ' + no_pk + ' ?')) return;
+
+    const r = await postAjax({ action: 'delete', no_pk });
+    if (r.ok){
+      showAlert('success', r.msg || 'Deleted');
+      loadTradings(searchBox.value.trim());
+    } else {
+      showAlert('danger', r.msg || 'Gagal delete');
+    }
+  }
+});
+
+const formImport = document.getElementById('formImport');
+if (formImport) {
+  formImport.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert();
+
+    const csvFile = document.getElementById('csvFile');
+    if (!csvFile.files.length) return;
+
+    const fd = new FormData();
+    fd.append('action', 'import_csv');
+    fd.append('csv', csvFile.files[0]);
+
+    const res = await fetch('/trading', { method: 'POST', body: fd });
+    const r = await res.json();
+    if (r.ok){
+      showAlert('success', r.msg || 'Import selesai');
+      formImport.reset();
+      loadTradings(searchBox.value.trim());
+    } else {
+      showAlert('danger', r.msg || 'Gagal import');
+    }
+  });
+}
+
+const btnDeleteAll = document.getElementById('btnDeleteAll');
+if (btnDeleteAll) {
+  btnDeleteAll.addEventListener('click', async () => {
+    hideAlert();
+    if (!confirm('Hapus SEMUA data trading? Tindakan ini tidak bisa dibatalkan.')) return;
+
+    const r = await postAjax({ action: 'delete_all' });
+    if (r.ok){
+      showAlert('success', r.msg || 'Deleted');
+      loadTradings(searchBox.value.trim());
+    } else {
+      showAlert('danger', r.msg || 'Gagal');
+    }
+  });
+}
+
+loadTradings('');
+</script>
+
+<%- include('partials/footer') %>

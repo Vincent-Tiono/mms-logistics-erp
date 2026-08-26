@@ -112,6 +112,35 @@ export async function ensureShipperLaytimeColumn(
 }
 
 /**
+ * `sibarges` has no `spot_dedicated` column in the base schema — added
+ * lazily here the same way ensureShipperLaytimeColumn ports the PHP pattern.
+ */
+export async function ensureSibargesSpotDedicatedColumn(
+  pool: mysql.Pool
+): Promise<void> {
+  const [dbRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT DATABASE() AS db_name"
+  );
+  const database = String(dbRows[0]?.db_name ?? "");
+  if (!database) return;
+
+  const [columns] = await pool.query<mysql.RowDataPacket[]>(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = ?
+       AND TABLE_NAME = 'sibarges'
+       AND COLUMN_NAME = 'spot_dedicated'`,
+    [database]
+  );
+
+  if (columns.length === 0) {
+    await pool.query(
+      "ALTER TABLE sibarges ADD COLUMN spot_dedicated ENUM('Spot','Dedicated') DEFAULT NULL AFTER mothervessel"
+    );
+  }
+}
+
+/**
  * Ports Operation/9coalbarging.php's ensureCoalBargingDatabase() (lines
  * 19-85): creates the `datacoalbarging` database and its 3 tables if they
  * don't exist yet. Unlike the other ensure*(pool) helpers, this can't take a
@@ -393,6 +422,7 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
       kesediaan_kapal_selesai DATE DEFAULT NULL,
       posisi_kapal VARCHAR(255) NOT NULL DEFAULT '',
       total_hari_muat_bongkar VARCHAR(50) NOT NULL DEFAULT '',
+      kesediaan_kapal_digabung ENUM('ya','tidak') NOT NULL DEFAULT 'tidak',
       denda_demurrage DECIMAL(15,2) NOT NULL DEFAULT 35000000,
       nama_penandatangan VARCHAR(255) NOT NULL,
       jabatan VARCHAR(150) NOT NULL,
@@ -468,6 +498,18 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
         "ALTER TABLE spal_agreements ADD COLUMN deadfreight DECIMAL(15,2) DEFAULT NULL AFTER uang_tambang"
       );
     }
+
+    const [digabungColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'kesediaan_kapal_digabung'`,
+      [database]
+    );
+    if (digabungColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN kesediaan_kapal_digabung ENUM('ya','tidak') NOT NULL DEFAULT 'tidak' AFTER total_hari_muat_bongkar"
+      );
+    }
   }
 
   await pool.query(`
@@ -476,9 +518,127 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
       spal_agreement_id INT UNSIGNED NOT NULL,
       tugboat VARCHAR(255) NOT NULL,
       barge VARCHAR(255) NOT NULL,
+      kesediaan_kapal_mulai DATE DEFAULT NULL,
+      kesediaan_kapal_selesai DATE DEFAULT NULL,
       INDEX idx_spal_kapal_agreement (spal_agreement_id),
       CONSTRAINT fk_spal_kapal_agreement FOREIGN KEY (spal_agreement_id)
         REFERENCES spal_agreements (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  if (database) {
+    const [kapalKesediaanColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_kapal' AND COLUMN_NAME = 'kesediaan_kapal_mulai'`,
+      [database]
+    );
+    if (kapalKesediaanColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_kapal ADD COLUMN kesediaan_kapal_mulai DATE DEFAULT NULL AFTER barge, ADD COLUMN kesediaan_kapal_selesai DATE DEFAULT NULL AFTER kesediaan_kapal_mulai"
+      );
+    }
+  }
+}
+
+/**
+ * Creates `spal_vendor_contracts`, backing the SPAL "From Vendor" submodule:
+ * one uploaded PDF contract per Customer (SJN/SNP) + Vendor pairing. The PDF
+ * itself is stored as a blob (not on disk) so it survives container restarts
+ * without a persistent volume, same tradeoff as every other table here.
+ */
+export async function ensureSpalVendorContractsTable(
+  pool: mysql.Pool
+): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS spal_vendor_contracts (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      customer VARCHAR(10) NOT NULL,
+      vendor VARCHAR(150) NOT NULL,
+      filename VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(100) NOT NULL DEFAULT 'application/pdf',
+      file_size INT UNSIGNED NOT NULL,
+      file_data LONGBLOB NOT NULL,
+      uploaded_by VARCHAR(150) DEFAULT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_spal_vendor_contracts_customer_vendor (customer, vendor)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
+/**
+ * Creates `kontrak_vendor_contracts`, backing the Kontrak "From Vendor"
+ * submodule — same shape and tradeoffs as spal_vendor_contracts (blob
+ * storage, no persistent volume needed).
+ */
+export async function ensureKontrakVendorContractsTable(
+  pool: mysql.Pool
+): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS kontrak_vendor_contracts (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      customer VARCHAR(10) NOT NULL,
+      vendor VARCHAR(150) NOT NULL,
+      filename VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(100) NOT NULL DEFAULT 'application/pdf',
+      file_size INT UNSIGNED NOT NULL,
+      file_data LONGBLOB NOT NULL,
+      uploaded_by VARCHAR(150) DEFAULT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_kontrak_vendor_contracts_customer_vendor (customer, vendor)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
+/**
+ * Creates `trading`, a Master Data table scaffolded with the exact same
+ * shape as `vessel` (same columns, same `no_pk` unique key) per an explicit
+ * "follow Vessel exactly" decision — Trading is a separate domain concept
+ * from Vessel that just starts out identical in shape and may diverge later.
+ */
+export async function ensureTradingTable(pool: mysql.Pool): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS trading (
+      no_pk VARCHAR(50) NOT NULL PRIMARY KEY,
+      no_si_vessel VARCHAR(50) NOT NULL,
+      buyer VARCHAR(150) NOT NULL,
+      mothervessel VARCHAR(150) DEFAULT NULL,
+      anchorage VARCHAR(100) NOT NULL,
+      term VARCHAR(10) NOT NULL,
+      laycan_start DATE DEFAULT NULL,
+      laycan_end DATE DEFAULT NULL,
+      ta_vessel DATETIME DEFAULT NULL,
+      pkk DATETIME DEFAULT NULL,
+      rkbm DATETIME DEFAULT NULL,
+      single_mt DECIMAL(15,2) NOT NULL DEFAULT 0,
+      blending_mt DECIMAL(15,2) NOT NULL DEFAULT 0,
+      stowageplan_mt DECIMAL(15,2) NOT NULL DEFAULT 0,
+      loading_rate_kontrak DECIMAL(15,2) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
+/**
+ * Creates `kontrak_customer_contracts`, backing the Kontrak "For Customer"
+ * submodule — same shape as kontrak_vendor_contracts, keyed by
+ * operator (SJN/SNP) + customer instead of customer + vendor.
+ */
+export async function ensureKontrakCustomerContractsTable(
+  pool: mysql.Pool
+): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS kontrak_customer_contracts (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      operator VARCHAR(10) NOT NULL,
+      customer VARCHAR(150) NOT NULL,
+      filename VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(100) NOT NULL DEFAULT 'application/pdf',
+      file_size INT UNSIGNED NOT NULL,
+      file_data LONGBLOB NOT NULL,
+      uploaded_by VARCHAR(150) DEFAULT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_kontrak_customer_contracts_operator_customer (operator, customer)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 }
