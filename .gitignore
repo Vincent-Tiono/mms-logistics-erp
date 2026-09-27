@@ -9,3 +9,4 @@ CONTEXT.md
 tests/
 migrations/
 .DS_Store
+docs/
