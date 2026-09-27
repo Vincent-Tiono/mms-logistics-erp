@@ -8,3 +8,4 @@ CLAUDE.md
 CONTEXT.md
 tests/
 migrations/
+.DS_Store
