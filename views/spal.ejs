@@ -2,10 +2,177 @@
 <%- include('partials/sidebar', { divisi }) %>
 
 <div class="content">
+  <% var spalStep = (!error && spalMode === 'vendor') ? 'vendor' : 'customer'; %>
   <% if (error) { %>
     <div class="alert alert-danger"><%= error %></div>
   <% } %>
 
+  <div id="spalVendorSection" class="<%= spalStep === 'vendor' ? '' : 'd-none' %>">
+    <div class="card mb-3">
+      <div class="card-header card-toggle d-flex justify-content-between align-items-center" role="button"
+           data-bs-toggle="collapse" data-bs-target="#collapseVendorContractForm" aria-expanded="true" aria-controls="collapseVendorContractForm">
+        <h6 class="m-0">Upload Kontrak Vendor</h6>
+        <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="collapse show" id="collapseVendorContractForm">
+        <div class="card-body">
+          <div id="vendorContractError" class="alert alert-danger d-none"></div>
+          <form id="vendorContractForm" class="row g-3" enctype="multipart/form-data">
+            <div class="col-md-3">
+              <label for="vc_customer" class="form-label mb-1">Customer</label>
+              <select id="vc_customer" name="customer" class="form-select" required>
+                <option value="">-- pilih --</option>
+                <option value="SJN">SJN</option>
+                <option value="SNP">SNP</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label for="vc_vendor" class="form-label mb-1">Vendor</label>
+              <select id="vc_vendor" name="vendor" class="form-select" required>
+                <option value="">-- pilih --</option>
+                <% vendorNames.forEach(function (v) { %>
+                  <option value="<%= v %>"><%= v %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label for="vc_file" class="form-label mb-1">File PDF Kontrak</label>
+              <input type="file" id="vc_file" name="file" class="form-control" accept="application/pdf" required>
+            </div>
+            <div class="col-md-1 d-flex align-items-end">
+              <button type="submit" class="btn btn-primary w-100" style="background:#0d4d94; border-color:#0d4d94;">Upload</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table mb-0 align-middle text-nowrap">
+            <thead class="table-light">
+              <tr>
+                <th class="py-3 px-4">Customer</th>
+                <th class="py-3 px-4">Vendor</th>
+                <th class="py-3 px-4">File</th>
+                <th class="py-3 px-4">Tanggal Unggah</th>
+                <th class="py-3 px-4">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="vendorContractRowsBody">
+              <% if (vendorContracts.length === 0) { %>
+                <tr><td colspan="5" class="text-center text-muted py-4">Belum ada kontrak vendor.</td></tr>
+              <% } else { vendorContracts.forEach(function (c) { %>
+                <tr data-id="<%= c.id %>">
+                  <td class="px-4"><%= c.customer %></td>
+                  <td class="px-4"><%= c.vendor %></td>
+                  <td class="px-4"><%= c.filename %></td>
+                  <td class="px-4"><%= new Date(c.uploadedAt).toLocaleDateString('id-ID') %></td>
+                  <td class="px-4">
+                    <div class="d-flex gap-2">
+                      <button type="button" class="btn btn-sm btn-outline-primary vendorContractViewBtn" data-id="<%= c.id %>" data-filename="<%= c.filename %>">Lihat</button>
+                      <a class="btn btn-sm btn-outline-secondary" href="/spal?download=vendor_contract&id=<%= c.id %>">Unduh</a>
+                      <button type="button" class="btn btn-sm btn-outline-danger vendorContractDeleteBtn" data-id="<%= c.id %>">Hapus</button>
+                    </div>
+                  </td>
+                </tr>
+              <% }); } %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="vendorContractModal" tabindex="-1" aria-labelledby="vendorContractModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-content" style="height:100vh;">
+        <div class="modal-header">
+          <h5 class="modal-title" id="vendorContractModalTitle">Kontrak Vendor</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <iframe id="vendorContractFrame" src="" style="width:100%; height:100%; border:0;"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('vendorContractForm')?.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var form = e.target;
+      var btn = form.querySelector('button[type="submit"]');
+      var errorBox = document.getElementById('vendorContractError');
+      errorBox.classList.add('d-none');
+      btn.disabled = true;
+      btn.textContent = 'Mengunggah...';
+
+      try {
+        var res = await fetch('/spal/vendor-contract', { method: 'POST', body: new FormData(form) });
+        var data = await res.json();
+        if (!data.ok) {
+          errorBox.textContent = data.msg || 'Gagal mengunggah kontrak.';
+          errorBox.classList.remove('d-none');
+          return;
+        }
+        window.location.href = '/spal?mode=vendor';
+      } catch (err) {
+        errorBox.textContent = 'Terjadi kesalahan jaringan.';
+        errorBox.classList.remove('d-none');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Upload';
+      }
+    });
+
+    var vendorContractModalEl = document.getElementById('vendorContractModal');
+    var vendorContractModal = null;
+
+    document.getElementById('vendorContractRowsBody')?.addEventListener('click', async function (e) {
+      var viewBtn = e.target.closest('.vendorContractViewBtn');
+      if (viewBtn) {
+        document.getElementById('vendorContractModalTitle').textContent = viewBtn.dataset.filename || 'Kontrak Vendor';
+        document.getElementById('vendorContractFrame').src = '/spal?download=vendor_contract&id=' + viewBtn.dataset.id + '&inline=1';
+        if (!vendorContractModal) vendorContractModal = new bootstrap.Modal(vendorContractModalEl);
+        vendorContractModal.show();
+        return;
+      }
+
+      var deleteBtn = e.target.closest('.vendorContractDeleteBtn');
+      if (deleteBtn) {
+        if (!confirm('Hapus kontrak vendor ini?')) return;
+        deleteBtn.disabled = true;
+        try {
+          var res = await fetch('/spal/vendor-contract/' + deleteBtn.dataset.id, { method: 'DELETE' });
+          var data = await res.json();
+          if (!res.ok || !data.ok) {
+            alert(data.msg || 'Gagal menghapus kontrak.');
+            deleteBtn.disabled = false;
+            return;
+          }
+          var tr = deleteBtn.closest('tr');
+          var tbody = tr.parentElement;
+          tr.remove();
+          if (!tbody.querySelector('tr')) {
+            var emptyRow = document.createElement('tr');
+            emptyRow.innerHTML = '<td colspan="5" class="text-center text-muted py-4">Belum ada kontrak vendor.</td>';
+            tbody.appendChild(emptyRow);
+          }
+        } catch (err) {
+          alert('Terjadi kesalahan jaringan.');
+          deleteBtn.disabled = false;
+        }
+      }
+    });
+
+    document.getElementById('vendorContractModal')?.addEventListener('hidden.bs.modal', function () {
+      document.getElementById('vendorContractFrame').src = '';
+    });
+  </script>
+
+  <div id="spalFormWrapper" class="<%= spalStep === 'customer' ? '' : 'd-none' %>">
   <div class="card mb-3">
     <div class="card-header card-toggle d-flex justify-content-between align-items-center" role="button"
          data-bs-toggle="collapse" data-bs-target="#collapseSpalForm" aria-expanded="true" aria-controls="collapseSpalForm">
@@ -34,25 +201,48 @@
           <input type="hidden" id="alamat" name="alamat" value="<%= formValues.alamat %>">
           <input type="hidden" id="kode_customer" name="kode_customer" value="<%= formValues.kode_customer %>">
         </div>
+        <div class="col-md-4">
+          <label for="kesediaan_kapal_digabung" class="form-label mb-1">Kesediaan Kapal Digabung?</label>
+          <select id="kesediaan_kapal_digabung" name="kesediaan_kapal_digabung" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <option value="ya" <%= formValues.kesediaan_kapal_digabung === 'ya' ? 'selected' : '' %>>Iya</option>
+            <option value="tidak" <%= formValues.kesediaan_kapal_digabung === 'tidak' ? 'selected' : '' %>>Tidak</option>
+          </select>
+        </div>
 
         <div class="col-12">
-          <label class="form-label mb-1">Kapal (Tugboat / Barge)</label>
-          <div id="kapalRows">
-            <% (formValues.kapalPairs.length > 0 ? formValues.kapalPairs : [{ tugboat: '', barge: '' }]).forEach(function (pair, i) { %>
-              <div class="d-flex gap-2 mb-2 kapal-row">
-                <select name="kapal_tugboat" class="form-select" required>
-                  <option value="">-- pilih Tugboat --</option>
-                  <% tugboatOptions.forEach(function (t) { %>
-                    <option value="<%= t %>" <%= pair.tugboat === t ? 'selected' : '' %>><%= t %></option>
-                  <% }) %>
-                </select>
-                <select name="kapal_barge" class="form-select" required>
-                  <option value="">-- pilih Barge --</option>
-                  <% bargeOptions.forEach(function (b) { %>
-                    <option value="<%= b %>" <%= pair.barge === b ? 'selected' : '' %>><%= b %></option>
-                  <% }) %>
-                </select>
-                <button type="button" class="btn btn-outline-danger btnRemoveKapal"<%= i === 0 ? ' style="visibility:hidden"' : '' %>>&times;</button>
+          <% var kapalDigabungYa = formValues.kesediaan_kapal_digabung === 'ya'; %>
+          <label class="form-label mb-1">Kapal</label>
+          <div id="kapalRows" style="overflow-x:auto;">
+            <% (formValues.kapalPairs.length > 0 ? formValues.kapalPairs : [{ tugboat: '', barge: '', mulai: '', selesai: '' }]).forEach(function (pair, i) { %>
+              <div class="d-flex gap-2 mb-2 kapal-row align-items-end flex-nowrap">
+                <div style="min-width:160px; flex:1 1 160px;">
+                  <label class="form-label mb-1 small kapal-nama-label">Tugboat</label>
+                  <select name="kapal_tugboat" class="form-select" required>
+                    <option value="">-- pilih Tugboat --</option>
+                    <% tugboatOptions.forEach(function (t) { %>
+                      <option value="<%= t %>" <%= pair.tugboat === t ? 'selected' : '' %>><%= t %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <div style="min-width:160px; flex:1 1 160px;">
+                  <label class="form-label mb-1 small kapal-nama-label">Barge</label>
+                  <select name="kapal_barge" class="form-select" required>
+                    <option value="">-- pilih Barge --</option>
+                    <% bargeOptions.forEach(function (b) { %>
+                      <option value="<%= b %>" <%= pair.barge === b ? 'selected' : '' %>><%= b %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <div class="kapal-kesediaan-field flex-shrink-0" style="width:140px; <%= kapalDigabungYa ? 'display:none' : '' %>">
+                  <label class="form-label mb-1 small">Kesediaan Mulai</label>
+                  <input type="date" name="kapal_kesediaan_mulai" class="form-control" value="<%= pair.mulai || '' %>" <%= kapalDigabungYa ? '' : 'required' %>>
+                </div>
+                <div class="kapal-kesediaan-field flex-shrink-0" style="width:140px; <%= kapalDigabungYa ? 'display:none' : '' %>">
+                  <label class="form-label mb-1 small">Kesediaan Selesai</label>
+                  <input type="date" name="kapal_kesediaan_selesai" class="form-control" value="<%= pair.selesai || '' %>" <%= kapalDigabungYa ? '' : 'required' %>>
+                </div>
+                <button type="button" class="btn btn-outline-danger btnRemoveKapal flex-shrink-0"<%= i === 0 ? ' style="visibility:hidden"' : '' %>>&times;</button>
               </div>
             <% }) %>
           </div>
@@ -77,22 +267,22 @@
             <% }) %>
           </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-3" id="kesediaan_kapal_mulai_field" style="<%= kapalDigabungYa ? '' : 'display:none' %>">
           <label for="kesediaan_kapal_mulai" class="form-label mb-1">Kesediaan Kapal Untuk Dimuat (Mulai)</label>
-          <input type="date" id="kesediaan_kapal_mulai" name="kesediaan_kapal_mulai" class="form-control" value="<%= formValues.kesediaan_kapal_mulai %>" required>
+          <input type="date" id="kesediaan_kapal_mulai" name="kesediaan_kapal_mulai" class="form-control" value="<%= formValues.kesediaan_kapal_mulai %>" <%= kapalDigabungYa ? 'required' : '' %>>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-3" id="kesediaan_kapal_selesai_field" style="<%= kapalDigabungYa ? '' : 'display:none' %>">
           <label for="kesediaan_kapal_selesai" class="form-label mb-1">Kesediaan Kapal Untuk Dimuat (Selesai)</label>
-          <input type="date" id="kesediaan_kapal_selesai" name="kesediaan_kapal_selesai" class="form-control" value="<%= formValues.kesediaan_kapal_selesai %>" required>
+          <input type="date" id="kesediaan_kapal_selesai" name="kesediaan_kapal_selesai" class="form-control" value="<%= formValues.kesediaan_kapal_selesai %>" <%= kapalDigabungYa ? 'required' : '' %>>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="posisi_kapal" class="form-label mb-1">Posisi Kapal Saat Ini</label>
           <input type="text" id="posisi_kapal" name="posisi_kapal" class="form-control" value="<%= formValues.posisi_kapal %>" required>
         </div>
         <% var totalHariPresets = ['7 Hari', '8 Hari', '10 Hari', 'CQD'];
            var isTotalHariManual = !!formValues.total_hari_muat_bongkar && totalHariPresets.indexOf(formValues.total_hari_muat_bongkar) === -1; %>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="total_hari_pilihan" class="form-label mb-1">Total Hari Muat / Bongkar</label>
           <select id="total_hari_pilihan" class="form-select" style="<%= isTotalHariManual ? 'display:none' : '' %>" <%= isTotalHariManual ? '' : 'required' %>>
             <option value="">-- pilih --</option>
@@ -106,18 +296,17 @@
             <button type="button" class="btn btn-outline-secondary" id="total_hari_muat_bongkar_reset" title="Ganti pilihan">&times;</button>
           </div>
         </div>
-        <div class="w-100"></div>
 
-        <div class="col-md-4" id="deadfreight_field" style="<%= formValues.operator === 'SNP' ? '' : 'display:none' %>">
+        <div class="col-md-3" id="deadfreight_field" style="<%= formValues.operator === 'SNP' ? '' : 'display:none' %>">
           <label for="deadfreight" class="form-label mb-1">Deadfreight (MT)</label>
           <input type="text" inputmode="numeric" id="deadfreight" name="deadfreight" class="form-control" value="<%= formValues.deadfreight && Number(formValues.deadfreight) > 0 ? Number(formValues.deadfreight).toLocaleString('en-US') : '' %>" <%= formValues.operator === 'SNP' ? 'required' : '' %>>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="uang_tambang" class="form-label mb-1">Uang Tambang (Rp/MT)</label>
           <input type="text" inputmode="numeric" id="uang_tambang" name="uang_tambang" class="form-control" value="<%= formValues.uang_tambang && Number(formValues.uang_tambang) > 0 ? Number(formValues.uang_tambang).toLocaleString('en-US') : '' %>" required>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-3">
           <% var isDendaManual = !!formValues.denda_demurrage && Number(formValues.denda_demurrage) > 0; %>
           <label for="denda_demurrage_pilihan" class="form-label mb-1">Denda Demurrage (Rp/Hari)</label>
           <select id="denda_demurrage_pilihan" class="form-select" style="<%= isDendaManual ? 'display:none' : '' %>">
@@ -130,21 +319,22 @@
             <button type="button" class="btn btn-outline-secondary" id="denda_demurrage_reset" title="Ganti pilihan">&times;</button>
           </div>
         </div>
-        <div class="w-100"></div>
 
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="nama_penandatangan" class="form-label mb-1">Nama Penandatangan</label>
           <input type="text" id="nama_penandatangan" name="nama_penandatangan" class="form-control" value="<%= formValues.nama_penandatangan %>" required>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="jabatan" class="form-label mb-1">Jabatan</label>
           <input type="text" id="jabatan" name="jabatan" class="form-control" placeholder="cth: Direktur" value="<%= formValues.jabatan %>" required>
         </div>
+        <div class="w-100"></div>
 
-        <div class="col-md-4 d-flex align-items-end">
+        <div class="col-12 d-flex align-items-end">
           <button type="submit" class="btn btn-primary px-4" style="background:#0d4d94; border-color:#0d4d94;">Generate &amp; Unduh Docx</button>
         </div>
       </form>
+      </div>
     </div>
     </div>
   </div>
@@ -242,9 +432,37 @@
       var rows = document.getElementById('kapalRows');
       var newRow = rows.firstElementChild.cloneNode(true);
       newRow.querySelectorAll('select').forEach(function (sel) { sel.value = ''; });
+      newRow.querySelectorAll('input[type="date"]').forEach(function (inp) { inp.value = ''; inp.removeAttribute('min'); inp.removeAttribute('max'); });
       newRow.querySelector('.btnRemoveKapal').style.visibility = 'visible';
       rows.appendChild(newRow);
     });
+
+    function updateKesediaanKapalMode() {
+      var isYa = document.getElementById('kesediaan_kapal_digabung').value === 'ya';
+      var topMulaiField = document.getElementById('kesediaan_kapal_mulai_field');
+      var topSelesaiField = document.getElementById('kesediaan_kapal_selesai_field');
+      topMulaiField.style.display = isYa ? '' : 'none';
+      topSelesaiField.style.display = isYa ? '' : 'none';
+      document.getElementById('kesediaan_kapal_mulai').required = isYa;
+      document.getElementById('kesediaan_kapal_selesai').required = isYa;
+      document.querySelectorAll('#kapalRows .kapal-kesediaan-field').forEach(function (field) {
+        field.style.display = isYa ? 'none' : '';
+        var input = field.querySelector('input');
+        if (input) input.required = !isYa;
+      });
+    }
+    document.getElementById('kesediaan_kapal_digabung').addEventListener('change', function () {
+      if (this.value === 'ya') {
+        var mulaiDates = Array.from(document.querySelectorAll('#kapalRows input[name="kapal_kesediaan_mulai"]'))
+          .map(function (i) { return i.value; }).filter(Boolean).sort();
+        var selesaiDates = Array.from(document.querySelectorAll('#kapalRows input[name="kapal_kesediaan_selesai"]'))
+          .map(function (i) { return i.value; }).filter(Boolean).sort();
+        if (mulaiDates.length) document.getElementById('kesediaan_kapal_mulai').value = mulaiDates[0];
+        if (selesaiDates.length) document.getElementById('kesediaan_kapal_selesai').value = selesaiDates[selesaiDates.length - 1];
+      }
+      updateKesediaanKapalMode();
+    });
+    updateKesediaanKapalMode();
 
     document.getElementById('kapalRows').addEventListener('click', function (e) {
       if (!e.target.classList.contains('btnRemoveKapal')) return;
@@ -266,10 +484,11 @@
       btn.textContent = 'Memproses...';
 
       try {
+        var params = new URLSearchParams(new FormData(form));
         var res = await fetch('/spal', {
           method: 'POST',
-          headers: { Accept: 'application/json' },
-          body: new FormData(form),
+          headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params,
         });
         var data = await res.json();
 
@@ -322,7 +541,7 @@
         tr.remove();
         if (!tbody.querySelector('tr')) {
           var emptyRow = document.createElement('tr');
-          emptyRow.innerHTML = '<td colspan="16" class="text-center text-muted py-4">Belum ada data.</td>';
+          emptyRow.innerHTML = '<td colspan="15" class="text-center text-muted py-4">Belum ada data.</td>';
           tbody.appendChild(emptyRow);
         }
       } catch (err) {
@@ -343,7 +562,7 @@
       [
         'operator', 'deadfreight', 'uang_tambang', 'jetty_muat', 'jetty_bongkar', 'denda_demurrage',
         'kesediaan_kapal_mulai', 'kesediaan_kapal_selesai', 'posisi_kapal',
-        'total_hari_muat_bongkar', 'nama_penandatangan', 'jabatan'
+        'total_hari_muat_bongkar', 'kesediaan_kapal_digabung', 'nama_penandatangan', 'jabatan'
       ].forEach(function (field) {
         var el = tr.querySelector('[data-field="' + field + '"]');
         if (!el) return;
@@ -353,11 +572,24 @@
       });
       var tugboatSels = tr.querySelectorAll('[data-field="kapal_tugboat"]');
       var bargeSels = tr.querySelectorAll('[data-field="kapal_barge"]');
+      var kapalMulaiSels = tr.querySelectorAll('[data-field="kapal_kesediaan_mulai"]');
+      var kapalSelesaiSels = tr.querySelectorAll('[data-field="kapal_kesediaan_selesai"]');
       if (tugboatSels.length) {
         patch.kapal_tugboat = Array.from(tugboatSels).map(function (s) { return s.value; });
         patch.kapal_barge = Array.from(bargeSels).map(function (s) { return s.value; });
+        patch.kapal_kesediaan_mulai = Array.from(kapalMulaiSels).map(function (s) { return s.value; });
+        patch.kapal_kesediaan_selesai = Array.from(kapalSelesaiSels).map(function (s) { return s.value; });
       }
       return patch;
+    }
+
+    function showSpalAlert(type, msg) {
+      var spalAlertBox = document.getElementById('spalAlertBox');
+      if (!spalAlertBox) return;
+      spalAlertBox.className = 'alert alert-' + type;
+      spalAlertBox.textContent = msg;
+      spalAlertBox.classList.remove('d-none');
+      spalAlertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     async function saveSpalRow(tr, btn) {
@@ -378,6 +610,7 @@
         }
         var nomorCell = tr.querySelector('.spal-nomor-cell');
         if (nomorCell) nomorCell.textContent = data.row.nomor;
+        showSpalAlert('success', 'Data SPAL berhasil diupdate.');
       } catch (err) {
         alert('Terjadi kesalahan jaringan.');
       } finally {
@@ -405,12 +638,25 @@
       }
     });
 
+    document.addEventListener('change', function (e) {
+      if (!e.target.matches('[data-field="kesediaan_kapal_digabung"]')) return;
+      var tr = e.target.closest('#spalRowsBody tr');
+      if (!tr) return;
+      var isYa = e.target.value === 'ya';
+      var topKesediaan = tr.querySelector('.spal-top-kesediaan');
+      if (topKesediaan) topKesediaan.style.display = isYa ? 'flex' : 'none';
+      tr.querySelectorAll('.spal-kapal-kesediaan').forEach(function (inp) {
+        inp.style.display = isYa ? 'none' : '';
+      });
+    });
+
     document.addEventListener('click', function (e) {
       if (e.target.classList.contains('spal-kapal-add')) {
         var cell = e.target.closest('td');
         var container = cell.querySelector('.spal-kapal-rows');
         var newRow = container.firstElementChild.cloneNode(true);
         newRow.querySelectorAll('select').forEach(function (sel) { sel.value = ''; });
+        newRow.querySelectorAll('input[type="date"]').forEach(function (inp) { inp.value = ''; inp.removeAttribute('min'); inp.removeAttribute('max'); });
         container.appendChild(newRow);
         return;
       }
@@ -425,8 +671,56 @@
         if (tr) saveSpalRow(tr, e.target);
       }
     });
+
+    // Keeps every Kesediaan Mulai/Selesai date pair consistent: Selesai can
+    // never be picked before Mulai, in the create form (top-level + per-kapal
+    // rows) and in the riwayat table's inline row editor alike.
+    function findKesediaanPair(el) {
+      var row = el.closest('.kapal-row') || el.closest('.spal-kapal-row');
+      if (row) {
+        return [
+          row.querySelector('[name="kapal_kesediaan_mulai"], [data-field="kapal_kesediaan_mulai"]'),
+          row.querySelector('[name="kapal_kesediaan_selesai"], [data-field="kapal_kesediaan_selesai"]')
+        ];
+      }
+      if (el.id === 'kesediaan_kapal_mulai' || el.id === 'kesediaan_kapal_selesai') {
+        return [document.getElementById('kesediaan_kapal_mulai'), document.getElementById('kesediaan_kapal_selesai')];
+      }
+      var tr = el.closest('tr');
+      if (tr && el.matches('[data-field="kesediaan_kapal_mulai"], [data-field="kesediaan_kapal_selesai"]')) {
+        return [
+          tr.querySelector('[data-field="kesediaan_kapal_mulai"]'),
+          tr.querySelector('[data-field="kesediaan_kapal_selesai"]')
+        ];
+      }
+      return [null, null];
+    }
+
+    function syncKesediaanPair(mulaiEl, selesaiEl, changed) {
+      if (!mulaiEl || !selesaiEl) return;
+      if (mulaiEl.value) selesaiEl.min = mulaiEl.value; else selesaiEl.removeAttribute('min');
+      if (selesaiEl.value) mulaiEl.max = selesaiEl.value; else mulaiEl.removeAttribute('max');
+      if (mulaiEl.value && selesaiEl.value && selesaiEl.value < mulaiEl.value) {
+        if (changed === selesaiEl) mulaiEl.value = selesaiEl.value;
+        else selesaiEl.value = mulaiEl.value;
+        if (mulaiEl.value) selesaiEl.min = mulaiEl.value;
+        if (selesaiEl.value) mulaiEl.max = selesaiEl.value;
+      }
+    }
+
+    document.addEventListener('change', function (e) {
+      if (e.target.type !== 'date') return;
+      var pair = findKesediaanPair(e.target);
+      syncKesediaanPair(pair[0], pair[1], e.target);
+    });
+
+    document.querySelectorAll('input[type="date"]').forEach(function (inp) {
+      var pair = findKesediaanPair(inp);
+      syncKesediaanPair(pair[0], pair[1], null);
+    });
   </script>
 
+  <div id="spalRiwayatSection" class="<%= spalStep === 'customer' ? '' : 'd-none' %>">
   <div class="card mb-3">
     <div class="card-header">
       <h6 class="m-0">Cari Riwayat</h6>
@@ -455,6 +749,8 @@
     </div>
   </div>
 
+  <div id="spalAlertBox" class="alert d-none" role="alert"></div>
+
   <div class="card shadow-sm">
     <div class="card-body p-0">
       <div class="table-responsive">
@@ -464,11 +760,10 @@
             <th class="py-3 px-4">Nomor</th>
             <th class="py-3 px-4">Operator</th>
             <th class="py-3 px-4">Customer</th>
+            <th class="py-3 px-4">Kesediaan Kapal Digabung?</th>
             <th class="py-3 px-4">Kapal</th>
             <th class="py-3 px-4">Pelabuhan Muat</th>
             <th class="py-3 px-4">Pelabuhan Bongkar</th>
-            <th class="py-3 px-4">Kesediaan Kapal Untuk Dimuat (Mulai)</th>
-            <th class="py-3 px-4">Kesediaan Kapal Untuk Dimuat (Selesai)</th>
             <th class="py-3 px-4">Posisi Kapal Saat Ini</th>
             <th class="py-3 px-4">Total Hari Muat / Bongkar</th>
             <th class="py-3 px-4">Deadfreight (MT)</th>
@@ -481,7 +776,7 @@
         </thead>
         <tbody id="spalRowsBody">
           <% if (rows.length === 0) { %>
-            <tr><td colspan="16" class="text-center text-muted py-4">Belum ada data.</td></tr>
+            <tr><td colspan="15" class="text-center text-muted py-4">Belum ada data.</td></tr>
           <% } else { rows.forEach(function (row) { %>
             <tr data-id="<%= row.id %>">
               <td class="px-4 spal-nomor-cell"><%= row.nomor %></td>
@@ -499,27 +794,46 @@
                   <% }) %>
                 </select>
               </td>
-              <td class="px-4" style="min-width:280px">
+              <% var rowDigabungYa = row.kesediaanKapalDigabung === 'ya'; %>
+              <td class="px-4" style="min-width:120px">
+                <select class="form-select form-select-sm spal-edit" data-field="kesediaan_kapal_digabung">
+                  <option value="ya" <%= row.kesediaanKapalDigabung === 'ya' ? 'selected' : '' %>>Iya</option>
+                  <option value="tidak" <%= row.kesediaanKapalDigabung !== 'ya' ? 'selected' : '' %>>Tidak</option>
+                </select>
+              </td>
+              <td class="px-4" style="min-width:480px">
                 <div class="spal-kapal-rows">
                   <% row.kapal.forEach(function (k) { %>
                     <div class="d-flex gap-1 mb-1 spal-kapal-row">
-                      <select class="form-select form-select-sm spal-edit" data-field="kapal_tugboat">
+                      <select class="form-select form-select-sm spal-edit" style="min-width:160px" data-field="kapal_tugboat">
                         <option value="">-- Tugboat --</option>
                         <% tugboatOptions.forEach(function (t) { %>
                           <option value="<%= t %>" <%= k.tugboat === t ? 'selected' : '' %>><%= t %></option>
                         <% }) %>
                       </select>
-                      <select class="form-select form-select-sm spal-edit" data-field="kapal_barge">
+                      <select class="form-select form-select-sm spal-edit" style="min-width:160px" data-field="kapal_barge">
                         <option value="">-- Barge --</option>
                         <% bargeOptions.forEach(function (b) { %>
                           <option value="<%= b %>" <%= k.barge === b ? 'selected' : '' %>><%= b %></option>
                         <% }) %>
                       </select>
+                      <input type="date" class="form-control form-control-sm spal-edit spal-kapal-kesediaan" style="min-width:130px; <%= rowDigabungYa ? 'display:none' : '' %>" data-field="kapal_kesediaan_mulai" value="<%= k.mulai || '' %>">
+                      <input type="date" class="form-control form-control-sm spal-edit spal-kapal-kesediaan" style="min-width:130px; <%= rowDigabungYa ? 'display:none' : '' %>" data-field="kapal_kesediaan_selesai" value="<%= k.selesai || '' %>">
                       <button type="button" class="btn btn-sm btn-outline-danger spal-kapal-remove">&times;</button>
                     </div>
                   <% }) %>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary spal-kapal-add">+ Kapal</button>
+                <div class="spal-top-kesediaan" style="gap:.25rem; margin-top:.25rem; display:<%= rowDigabungYa ? 'flex' : 'none' %>">
+                  <div>
+                    <label class="form-label mb-1 small">Kesediaan Mulai</label>
+                    <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_mulai" value="<%= row.kesediaanKapalMulai %>">
+                  </div>
+                  <div>
+                    <label class="form-label mb-1 small">Kesediaan Selesai</label>
+                    <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_selesai" value="<%= row.kesediaanKapalSelesai %>">
+                  </div>
+                </div>
               </td>
               <td class="px-4" style="min-width:160px">
                 <select class="form-select form-select-sm spal-edit" data-field="jetty_muat">
@@ -536,12 +850,6 @@
                     <option value="<%= j.jetty %>" <%= row.jettyBongkar === j.jetty ? 'selected' : '' %>><%= j.jetty %></option>
                   <% }) %>
                 </select>
-              </td>
-              <td class="px-4">
-                <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_mulai" value="<%= row.kesediaanKapalMulai %>">
-              </td>
-              <td class="px-4">
-                <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_selesai" value="<%= row.kesediaanKapalSelesai %>">
               </td>
               <td class="px-4">
                 <input type="text" class="form-control form-control-sm spal-edit" style="min-width:160px" data-field="posisi_kapal" value="<%= row.posisiKapal %>">
@@ -617,6 +925,7 @@
         window.location.href = url.toString();
       });
     </script>
+  </div>
   </div>
 </div>
 

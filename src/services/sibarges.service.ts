@@ -85,6 +85,17 @@ const RECORD_STATUSES_WRITABLE = ["ACT", "CANCEL"];
 const ANCHORAGES = ["MUARA BERAU", "MUARA JAWA", "PRIMA ANCHORAGE"];
 const TERMS = ["FOB", "FAS", "CIF"];
 
+async function isValidAnchorage(pool: Pool, value: string): Promise<boolean> {
+  if (!value) return false;
+  if (ANCHORAGES.includes(value)) return true;
+
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS c FROM jetty WHERE jetty=?",
+    [value]
+  );
+  return Number(rows[0]?.c ?? 0) > 0;
+}
+
 const LIST_SORT_COLUMNS = [
   "si_barges",
   "no_pk",
@@ -360,7 +371,7 @@ export async function createSibarges(
   const v = vessel.data;
   const anchorage = clean(v.anchorage ?? "");
   const term = cleanCode(v.term ?? "");
-  if (!ANCHORAGES.includes(anchorage)) {
+  if (!(await isValidAnchorage(pool, anchorage))) {
     return {
       ok: false,
       msg: "Anchorage vessel belum diisi atau tidak valid. Update Anchorage di halaman Vessel terlebih dahulu.",
@@ -378,43 +389,50 @@ export async function createSibarges(
   const barge_seq = await nextBargeSeq(pool, no_pk);
   const si_barges = `SI-${si_type}/${roman}/${year}/${v.no_si_vessel}/${barge_seq}`;
 
-  await pool.query(
-    `INSERT INTO sibarges (
-        no_pk, no_si_vessel, buyer, mothervessel,
-        si_type, month_num, year_num, barge_seq, si_barges,
-        tugboat, barge, term, anchorage, qty_plan,
-        laycan_start, laycan_end,
-        jetty_code, jetty_name,
-        shipper_code, shipper_name,
-        record_status, remarks,
-        created_by
-      ) VALUES (?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?, ?,?, ?,?, ?)`,
-    [
-      no_pk,
-      v.no_si_vessel,
-      v.buyer,
-      v.mothervessel,
-      si_type,
-      month,
-      year,
-      barge_seq,
-      si_barges,
-      tugboat,
-      barge,
-      term,
-      anchorage,
-      qty_plan,
-      laycan_start,
-      laycan_end,
-      jetty_code,
-      jettyGuard.name,
-      shipper_code,
-      shipperGuard.name,
-      record_status,
-      remarks,
-      createdBy,
-    ]
-  );
+  try {
+    await pool.query(
+      `INSERT INTO sibarges (
+          no_pk, no_si_vessel, buyer, mothervessel,
+          si_type, month_num, year_num, barge_seq, si_barges,
+          tugboat, barge, term, anchorage, qty_plan,
+          laycan_start, laycan_end,
+          jetty_code, jetty_name,
+          shipper_code, shipper_name,
+          record_status, remarks,
+          created_by
+        ) VALUES (?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?, ?,?, ?,?, ?)`,
+      [
+        no_pk,
+        v.no_si_vessel,
+        v.buyer,
+        v.mothervessel,
+        si_type,
+        month,
+        year,
+        barge_seq,
+        si_barges,
+        tugboat,
+        barge,
+        term,
+        anchorage,
+        qty_plan,
+        laycan_start,
+        laycan_end,
+        jetty_code,
+        jettyGuard.name,
+        shipper_code,
+        shipperGuard.name,
+        record_status,
+        remarks,
+        createdBy,
+      ]
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      msg: `Gagal membuat SI Barges: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
 
   return { ok: true, msg: `SI Barges berhasil dibuat: ${si_barges}` };
 }
@@ -456,7 +474,7 @@ export async function updateSibarges(
     return { ok: false, msg: "Tugboat/Barge wajib diisi." };
   }
   if (!TERMS.includes(term)) return { ok: false, msg: "Term wajib dipilih." };
-  if (!ANCHORAGES.includes(anchorage)) {
+  if (!(await isValidAnchorage(pool, anchorage))) {
     return { ok: false, msg: "Anchorage wajib dipilih." };
   }
   if (jetty_code === "") return { ok: false, msg: "Jetty wajib diisi." };
@@ -477,34 +495,41 @@ export async function updateSibarges(
 
   const { month, year } = monthYearFromYmd(laycan_start);
 
-  await pool.query(
-    `UPDATE sibarges SET
-      tugboat=?, barge=?, term=?, anchorage=?, qty_plan=?,
-        laycan_start=?, laycan_end=?,
-        month_num=?, year_num=?,
-        jetty_code=?, jetty_name=?,
-        shipper_code=?, shipper_name=?,
-        record_status=?, remarks=?
-      WHERE id=?`,
-    [
-      tugboat,
-      barge,
-      term,
-      anchorage,
-      qty_plan,
-      laycan_start,
-      laycan_end,
-      month,
-      year,
-      jetty_code,
-      jettyGuard.name,
-      shipper_code,
-      shipperGuard.name,
-      record_status,
-      remarks,
-      id,
-    ]
-  );
+  try {
+    await pool.query(
+      `UPDATE sibarges SET
+        tugboat=?, barge=?, term=?, anchorage=?, qty_plan=?,
+          laycan_start=?, laycan_end=?,
+          month_num=?, year_num=?,
+          jetty_code=?, jetty_name=?,
+          shipper_code=?, shipper_name=?,
+          record_status=?, remarks=?
+        WHERE id=?`,
+      [
+        tugboat,
+        barge,
+        term,
+        anchorage,
+        qty_plan,
+        laycan_start,
+        laycan_end,
+        month,
+        year,
+        jetty_code,
+        jettyGuard.name,
+        shipper_code,
+        shipperGuard.name,
+        record_status,
+        remarks,
+        id,
+      ]
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      msg: `Gagal update SI Barges: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
 
   return { ok: true, msg: "Data SI Barges berhasil diupdate." };
 }
@@ -875,7 +900,7 @@ export async function importSibargesCsv(
     if (!SI_TYPES.includes(si_type)) rowErrors.push("si_type harus SJN atau SNP");
     if (tugboat === "") rowErrors.push("tugboat kosong");
     if (barge === "") rowErrors.push("barge kosong");
-    if (!ANCHORAGES.includes(anchorage)) rowErrors.push("anchorage tidak valid");
+    if (!(await isValidAnchorage(pool, anchorage))) rowErrors.push("anchorage tidak valid");
     if (!laycan_start || !laycan_end) rowErrors.push("laycan_start tidak valid");
     if (jetty_code === "") rowErrors.push("jetty_code kosong");
     if (shipper_code === "") rowErrors.push("shipper_code kosong");

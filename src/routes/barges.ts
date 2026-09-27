@@ -9,6 +9,7 @@ import {
   deleteBarges,
   importBargesCsv,
   listBarges,
+  listVendorOptions,
   updateBarges,
   type BargesInput,
 } from "../services/barges.service.js";
@@ -71,9 +72,13 @@ export async function bargesRoutes(app: FastifyInstance) {
         return reply.send({ ok: false, msg: "Unknown action" });
       }
 
+      const pool = dbPool("databarging");
+      const vendorOptions = await listVendorOptions(pool);
+
       return reply.view("barges.ejs", {
         username: req.session.username,
         divisi: req.session.divisi,
+        vendorOptions,
       });
     }
   );

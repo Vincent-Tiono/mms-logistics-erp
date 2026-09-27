@@ -43,13 +43,25 @@ function normalizeFields(raw: Record<string, unknown>): Record<string, string> {
   return out;
 }
 
-/** Fetches and parses one BI response. null = transient failure (worth retrying), [] = fetched OK but no rows. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** bi.go.id resets connections intermittently under normal load, so a single
+ * failed attempt doesn't mean the service is actually down. */
+const DEFAULT_RETRIES = 3;
+const DEFAULT_RETRY_DELAY_MS = 300;
+
+/** Fetches and parses one BI response, retrying transient network/HTTP failures
+ * with exponential backoff. null = failed after all retries, [] = fetched OK but no rows. */
 export async function fetchBiKurs<T>(
   config: BiKursConfig<T>,
   mts: string,
   startDate: string,
   endDate: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  retries = DEFAULT_RETRIES,
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS
 ): Promise<T[] | null> {
   const url = `${BASE_URL}/${config.endpoint}?${new URLSearchParams({
     mts,
@@ -57,13 +69,17 @@ export async function fetchBiKurs<T>(
     enddate: endDate,
   }).toString()}`;
 
-  let raw: string;
-  try {
-    const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) return null;
-    raw = await res.text();
-  } catch {
-    return null;
+  let raw: string | null = null;
+  for (let attempt = 0; attempt < retries; attempt++) {
+    if (attempt > 0) await sleep(retryDelayMs * 2 ** (attempt - 1));
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) continue;
+      raw = await res.text();
+      if (raw) break;
+    } catch {
+      // transient network error (e.g. connection reset) — retry
+    }
   }
   if (!raw) return null;
 
@@ -105,7 +121,9 @@ export async function fetchBiKursCached<T>(
   startDate: string,
   endDate: string,
   ttlSeconds = 900,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  retries = DEFAULT_RETRIES,
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS
 ): Promise<T[] | null> {
   const key = `${config.cachePrefix}|${mts}|${startDate}|${endDate}`;
   const hit = cache.get(key);
@@ -113,7 +131,7 @@ export async function fetchBiKursCached<T>(
     return hit.data as T[];
   }
 
-  const data = await fetchBiKurs(config, mts, startDate, endDate, fetchImpl);
+  const data = await fetchBiKurs(config, mts, startDate, endDate, fetchImpl, retries, retryDelayMs);
   if (data !== null) {
     cache.set(key, { expiresAt: Date.now() + ttlSeconds * 1000, data });
   }

@@ -16,7 +16,7 @@ import {
   ensureKontrakVendorContractsTable,
   ensureKursTengahTable,
   ensureShipperLaytimeColumn,
-  ensureSibargesSpotDedicatedColumn,
+  ensureSibargesTradingTable,
   ensureSpalTable,
   ensureSpalVendorContractsTable,
   ensureTradingTable,
@@ -30,11 +30,14 @@ import { coalBargingRoutes } from "./routes/coal-barging.js";
 import { flfRoutes } from "./routes/flf.js";
 import { fuelRoutes } from "./routes/fuel.js";
 import { fuelKursRoutes } from "./routes/fuel-kurs.js";
+import { financeRoutes } from "./routes/finance.js";
 import { jettyRoutes } from "./routes/jetty.js";
 import { jisdorRoutes } from "./routes/jisdor.js";
+import { kontrakRoutes } from "./routes/kontrak.js";
 import { kursTengahRoutes } from "./routes/kurs-tengah.js";
 import { shipperRoutes } from "./routes/shipper.js";
 import { sibargesRoutes } from "./routes/sibarges.js";
+import { sibargesTradingRoutes } from "./routes/sibarges-trading.js";
 import { spalRoutes } from "./routes/spal.js";
 import { tluOperationRoutes } from "./routes/tlu-operation.js";
 import { tradingRoutes } from "./routes/trading.js";
@@ -79,6 +82,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(jettyRoutes);
   await app.register(flfRoutes);
   await app.register(sibargesRoutes);
+  await app.register(sibargesTradingRoutes);
   await app.register(tluOperationRoutes);
   await app.register(coalBargingRoutes);
   await app.register(jisdorRoutes);
@@ -86,10 +90,11 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(fuelRoutes);
   await app.register(fuelKursRoutes);
   await app.register(spalRoutes);
+  await app.register(kontrakRoutes);
+  await app.register(financeRoutes);
 
   await ensureVesselScheduleColumns(dbPool("databarging"));
   await ensureShipperLaytimeColumn(dbPool("databarging"));
-  await ensureSibargesSpotDedicatedColumn(dbPool("databarging"));
   await ensureVendorTable(dbPool("databarging"));
   await ensureCoalBargingDatabase();
   await ensureFuelTables(dbPool("databarging"));
@@ -101,6 +106,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await ensureKontrakVendorContractsTable(dbPool("databarging"));
   await ensureKontrakCustomerContractsTable(dbPool("databarging"));
   await ensureTradingTable(dbPool("databarging"));
+  await ensureSibargesTradingTable(dbPool("databarging"));
 
   return app;
 }

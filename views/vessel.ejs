@@ -7,7 +7,7 @@
     <h4 class="m-0">Vessel</h4>
     <div class="d-flex gap-2" style="max-width:420px; width:100%;">
       <input id="searchBox" type="text" class="form-control form-control-sm"
-             placeholder="Search (No. Reff / No. SI / Buyer / Mother Vessel / Anchorage / Term)">
+             placeholder="Search (No. Reff / No. SI / Buyer / Mother Vessel / Anchorage / Jetty / Term)">
       <button id="btnReset" class="btn btn-sm btn-outline-secondary" type="button">Reset</button>
     </div>
   </div>
@@ -51,21 +51,24 @@
           <label class="form-label">No. SI</label>
           <input name="no_si_vessel" class="form-control" placeholder="060" required>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
           <label class="form-label">Buyer</label>
           <input name="buyer" class="form-control" required>
         </div>
         <div class="col-md-3">
           <label class="form-label">Mother Vessel</label>
-          <input name="mothervessel" class="form-control" required>
+          <input name="mothervessel" class="form-control">
         </div>
-        <div class="col-md-2">
-          <label class="form-label">Anchorage</label>
+        <div class="col-md-3">
+          <label class="form-label">Anchorage / Discharge Jetty</label>
           <select name="anchorage" class="form-select" required>
             <option value="">-- pilih --</option>
             <option value="MUARA BERAU">MUARA BERAU</option>
             <option value="MUARA JAWA">MUARA JAWA</option>
             <option value="PRIMA ANCHORAGE">PRIMA ANCHORAGE</option>
+            <% (jetties || []).forEach(j => { %>
+            <option value="<%= j.jetty %>"><%= j.jetty %></option>
+            <% }) %>
           </select>
         </div>
         <div class="col-md-2">
@@ -132,7 +135,7 @@
               <th style="min-width:90px;">No. SI</th>
               <th style="min-width:140px;">Buyer</th>
               <th style="min-width:180px;">Mother Vessel</th>
-              <th style="min-width:170px;">Anchorage</th>
+              <th style="min-width:170px; white-space:nowrap;">Anchorage / Discharge Jetty</th>
               <th style="min-width:100px;">Term</th>
               <th style="min-width:130px;">Laycan Start</th>
               <th style="min-width:130px;">Laycan End</th>
@@ -179,6 +182,9 @@
 </div>
 
 <script>
+const ANCHORAGE_OPTIONS = ['MUARA BERAU', 'MUARA JAWA', 'PRIMA ANCHORAGE']
+  .concat((<%- JSON.stringify((jetties || []).map(j => j.jetty)) %>));
+
 const alertBox = document.getElementById('alertBox');
 
 function showAlert(type, msg){
@@ -219,10 +225,9 @@ function toDatetimeLocal(v){
 
 function rowTemplate(r){
   const no_pk = escapeHtml(r.no_pk);
-  const anchorages = ['MUARA BERAU', 'MUARA JAWA', 'PRIMA ANCHORAGE'];
   const terms = ['FOB', 'FAS', 'CIF'];
 
-  const anchorageOpts = anchorages.map(a =>
+  const anchorageOpts = ANCHORAGE_OPTIONS.map(a =>
     `<option value="${a}" ${a === r.anchorage ? 'selected' : ''}>${a}</option>`
   ).join('');
   const termOpts = terms.map(t =>

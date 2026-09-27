@@ -12,6 +12,7 @@ import {
   updateVessel,
   type VesselInput,
 } from "../services/vessel.service.js";
+import { listJetties } from "../services/jetty.service.js";
 
 interface AjaxBody extends Partial<VesselInput> {
   action?: string;
@@ -72,9 +73,13 @@ export async function vesselRoutes(app: FastifyInstance) {
         return reply.send({ ok: false, msg: "Unknown action" });
       }
 
+      const pool = dbPool("databarging");
+      const jetties = await listJetties(pool, "");
+
       return reply.view("vessel.ejs", {
         username: req.session.username,
         divisi: req.session.divisi,
+        jetties,
       });
     }
   );

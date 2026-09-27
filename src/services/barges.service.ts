@@ -42,6 +42,13 @@ function toDecimal(s: string | undefined): number {
   return stripped !== "" && Number.isFinite(n) ? n : 0;
 }
 
+export async function listVendorOptions(pool: Pool): Promise<string[]> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT DISTINCT vendor FROM vendor WHERE vendor <> '' ORDER BY vendor ASC"
+  );
+  return rows.map((r) => String(r.vendor));
+}
+
 export async function listBarges(
   pool: Pool,
   keyword: string,

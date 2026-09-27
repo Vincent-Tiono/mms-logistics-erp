@@ -1,4 +1,4 @@
-<%- include('partials/header', { pageTitle: 'SI Barges', username, divisi }) %>
+<%- include('partials/header', { pageTitle: 'SI Barges - Ecosystem', username, divisi }) %>
 <%- include('partials/sidebar', { divisi }) %>
 
 <div class="content">
@@ -45,10 +45,8 @@
 </style>
 
   <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-    <h4 class="m-0">SI Barges</h4>
+    <h4 class="m-0">SI Barges - Ecosystem</h4>
   </div>
-
-  <div id="alertBox" class="alert d-none" role="alert"></div>
 
   <div class="card mb-3">
     <div class="card-body">
@@ -80,14 +78,14 @@
 
       <form id="formCreate" class="row gx-2 gy-3">
         <div class="col-lg-3 col-6">
-          <label class="form-label mb-1">Vessel (No PK)</label>
+          <label class="form-label mb-1">Vessel (No. Reff) / No. Trading</label>
           <input id="no_pk_display" class="form-control form-control-sm" required
                  placeholder="M. ..." list="dlVessel" autocomplete="off">
           <input type="hidden" name="no_pk" id="no_pk">
           <datalist id="dlVessel"></datalist>
         </div>
-        <div class="col-lg-2 col-6">
-          <label class="form-label mb-1">Anchorage (vessel)</label>
+        <div class="col-lg-3 col-6">
+          <label class="form-label mb-1 text-nowrap">Anchorage / Discharge Jetty</label>
           <input id="anchorage_display" class="form-control form-control-sm" disabled>
         </div>
         <div class="col-lg-2 col-6">
@@ -101,7 +99,7 @@
             <option value="SNP">SNP</option>
           </select>
         </div>
-        <div class="col-lg-3 col-6">
+        <div class="col-lg-2 col-6">
           <label class="form-label mb-1">Status</label>
           <select name="record_status" class="form-select form-select-sm">
             <option value="ACT">ACT</option>
@@ -126,7 +124,7 @@
           <input name="qty_plan" class="form-control form-control-sm" placeholder="9000">
         </div>
         <div class="col-lg-2 col-6">
-          <label class="form-label mb-1">Jetty</label>
+          <label class="form-label mb-1">Loading Jetty</label>
           <select name="jetty_code" class="form-select form-select-sm" required>
             <option value="">-- pilih --</option>
             <% jettyRows.forEach(function(j){ %>
@@ -164,6 +162,8 @@
     </div>
   </div>
 
+  <div id="alertBox" class="alert d-none" role="alert"></div>
+
   <div class="card">
     <div class="card-body">
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
@@ -196,14 +196,14 @@
             <tr>
               <th style="width:30px;"><input type="checkbox" id="checkAll"></th>
               <th class="sortable" data-key="si_barges" data-type="text" data-label="SI Barges" style="min-width:190px;">SI Barges</th>
-              <th class="sortable" data-key="no_pk" data-type="text" data-label="No PK" style="min-width:110px;">No PK</th>
+              <th class="sortable" data-key="no_pk" data-type="text" data-label="No. Reff / No. Trading" style="min-width:110px;">No. Reff / No. Trading</th>
               <th class="sortable" data-key="mothervessel" data-type="text" data-label="Mother Vessel" style="min-width:160px;">Mother Vessel</th>
               <th class="sortable" data-key="tugboat" data-type="text" data-label="Tugboat" style="min-width:150px;">Tugboat</th>
               <th class="sortable" data-key="barge" data-type="text" data-label="Barge" style="min-width:150px;">Barge</th>
               <th class="sortable" data-key="term" data-type="text" data-label="Term" style="min-width:130px;">Term</th>
-              <th class="sortable" data-key="anchorage" data-type="text" data-label="Anchorage" style="min-width:150px;">Anchorage</th>
+              <th class="sortable" data-key="anchorage" data-type="text" data-label="Anchorage / Discharge Jetty" style="min-width:150px; white-space:nowrap;">Anchorage / Discharge Jetty</th>
               <th class="sortable" data-key="qty_plan" data-type="number" data-label="Qty Plan" style="min-width:90px;">Qty Plan</th>
-              <th class="sortable" data-key="jetty_code" data-type="text" data-label="Jetty" style="min-width:100px;">Jetty</th>
+              <th class="sortable" data-key="jetty_code" data-type="text" data-label="Loading Jetty" style="min-width:100px; white-space:nowrap;">Loading Jetty</th>
               <th class="sortable" data-key="shipper_code" data-type="text" data-label="Shipper" style="min-width:100px;">Shipper</th>
               <th class="sortable" data-key="laycan_start" data-type="date" data-label="Laycan Start" style="min-width:120px;">Laycan Start</th>
               <th class="sortable" data-key="laycan_end" data-type="date" data-label="Laycan End" style="min-width:120px;">Laycan End</th>
@@ -213,7 +213,7 @@
             </tr>
           </thead>
           <tbody id="tbody">
-            <tr><td colspan="16" class="text-center text-muted">Loading...</td></tr>
+            <tr><td colspan="17" class="text-center text-muted">Loading...</td></tr>
           </tbody>
         </table>
       </div>
@@ -240,6 +240,7 @@
           <button class="btn btn-sm btn-link p-0" id="btnClearSelection" type="button" disabled>Clear selection</button>
         </div>
         <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary" id="btnBuatSpal" type="button">Buat SPAL</button>
           <button class="btn btn-sm btn-outline-primary" id="btnDownloadSelected" type="button">Download Selected (ZIP)</button>
           <% if ((divisi || '').toUpperCase() === 'IT') { %>
           <button class="btn btn-sm btn-danger" id="btnDeleteAll" type="button">Delete All</button>
@@ -278,7 +279,8 @@
 </div>
 
 <script>
-const ANCHORAGES = ['MUARA BERAU', 'MUARA JAWA', 'PRIMA ANCHORAGE'];
+const ANCHORAGES = ['MUARA BERAU', 'MUARA JAWA', 'PRIMA ANCHORAGE']
+  .concat((<%- JSON.stringify((jettyRows || []).map(j => j.jetty)) %>));
 const TERMS = ['FOB', 'FAS', 'CIF'];
 
 const alertBox = document.getElementById('alertBox');
@@ -287,7 +289,7 @@ function showAlert(type, msg){
   alertBox.className = 'alert alert-' + type;
   alertBox.textContent = msg;
   alertBox.classList.remove('d-none');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function hideAlert(){
@@ -507,7 +509,7 @@ async function loadList(){
   if (!r.ok){
     allRows = [];
     currentPage = 1;
-    tbody.innerHTML = `<tr><td colspan="16" class="text-center text-danger">${escapeHtml(r.msg || 'Error')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="17" class="text-center text-danger">${escapeHtml(r.msg || 'Error')}</td></tr>`;
     renderPageInfo(0, 0, 0);
     renderPageButtons(1);
     updateSelectedCount();
@@ -1259,7 +1261,7 @@ function renderPage(){
   const pageRows = displayRows.slice(start, end);
 
   tbody.innerHTML = pageRows.length === 0
-    ? `<tr><td colspan="16" class="text-center text-muted">No data</td></tr>`
+    ? `<tr><td colspan="17" class="text-center text-muted">No data</td></tr>`
     : pageRows.map(rowTemplate).join('');
 
   syncCheckboxes();
@@ -1529,6 +1531,40 @@ document.getElementById('btnDownloadSelected').addEventListener('click', () => {
     return;
   }
   window.location.href = '/sibarges?download=si_pdf_all&ids=' + encodeURIComponent(ids.join(','));
+});
+
+document.getElementById('btnBuatSpal').addEventListener('click', () => {
+  hideAlert();
+  const ids = Array.from(selectedIds);
+  if (ids.length === 0) {
+    showAlert('danger', 'Pilih minimal satu baris untuk membuat SPAL.');
+    return;
+  }
+  const rows = ids.map(id => allRows.find(r => String(r.id) === id)).filter(Boolean);
+  if (rows.length === 0) return;
+  const first = rows[0];
+  const mismatchFields = [];
+  if (rows.some(row => (row.si_type || '') !== (first.si_type || ''))) mismatchFields.push('SI Type');
+  if (rows.some(row => (row.shipper_code || '') !== (first.shipper_code || ''))) mismatchFields.push('Shipper');
+  if (rows.some(row => (row.jetty_code || '') !== (first.jetty_code || ''))) mismatchFields.push('Loading Jetty');
+  if (rows.some(row => (row.anchorage || '') !== (first.anchorage || ''))) mismatchFields.push('Anchorage / Discharge Jetty');
+  if (mismatchFields.length > 0) {
+    showAlert('danger', 'Baris yang dipilih harus punya ' + mismatchFields.join(', ') + ' yang sama untuk membuat SPAL.');
+    return;
+  }
+  const params = new URLSearchParams({
+    operator: first.si_type || '',
+    shipper: first.shipper_code || '',
+    jetty_muat: first.jetty_code || '',
+    jetty_bongkar: first.anchorage || ''
+  });
+  rows.forEach(row => {
+    params.append('tugboat', row.tugboat || '');
+    params.append('barge', row.barge || '');
+    params.append('laycan_start', row.laycan_start || '');
+    params.append('laycan_end', row.laycan_end || '');
+  });
+  window.location.href = '/spal?' + params.toString();
 });
 
 loadList();

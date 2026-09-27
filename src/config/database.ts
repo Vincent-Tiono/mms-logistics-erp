@@ -112,35 +112,6 @@ export async function ensureShipperLaytimeColumn(
 }
 
 /**
- * `sibarges` has no `spot_dedicated` column in the base schema — added
- * lazily here the same way ensureShipperLaytimeColumn ports the PHP pattern.
- */
-export async function ensureSibargesSpotDedicatedColumn(
-  pool: mysql.Pool
-): Promise<void> {
-  const [dbRows] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT DATABASE() AS db_name"
-  );
-  const database = String(dbRows[0]?.db_name ?? "");
-  if (!database) return;
-
-  const [columns] = await pool.query<mysql.RowDataPacket[]>(
-    `SELECT COLUMN_NAME
-     FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = ?
-       AND TABLE_NAME = 'sibarges'
-       AND COLUMN_NAME = 'spot_dedicated'`,
-    [database]
-  );
-
-  if (columns.length === 0) {
-    await pool.query(
-      "ALTER TABLE sibarges ADD COLUMN spot_dedicated ENUM('Spot','Dedicated') DEFAULT NULL AFTER mothervessel"
-    );
-  }
-}
-
-/**
  * Ports Operation/9coalbarging.php's ensureCoalBargingDatabase() (lines
  * 19-85): creates the `datacoalbarging` database and its 3 tables if they
  * don't exist yet. Unlike the other ensure*(pool) helpers, this can't take a
@@ -614,6 +585,35 @@ export async function ensureTradingTable(pool: mysql.Pool): Promise<void> {
       blending_mt DECIMAL(15,2) NOT NULL DEFAULT 0,
       stowageplan_mt DECIMAL(15,2) NOT NULL DEFAULT 0,
       loading_rate_kontrak DECIMAL(15,2) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
+/**
+ * Creates `sibarges_trading`, backing the SI Barges "Trading" submodule's
+ * Input/Data SI Barges section.
+ */
+export async function ensureSibargesTradingTable(
+  pool: mysql.Pool
+): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sibarges_trading (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      si_no VARCHAR(50) NOT NULL DEFAULT '',
+      si_type VARCHAR(10) NOT NULL DEFAULT 'SJN',
+      shipper VARCHAR(150) NOT NULL,
+      consignee TEXT NOT NULL,
+      notify_party TEXT DEFAULT NULL,
+      port_of_loading VARCHAR(150) NOT NULL,
+      port_of_discharge VARCHAR(150) NOT NULL,
+      tugboat VARCHAR(120) NOT NULL,
+      barge VARCHAR(160) NOT NULL,
+      laycan_start DATE DEFAULT NULL,
+      laycan_end DATE DEFAULT NULL,
+      description_of_goods VARCHAR(255) DEFAULT NULL,
+      quantity DECIMAL(15,2) NOT NULL DEFAULT 0,
+      term_of_delivery VARCHAR(10) DEFAULT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);

@@ -25,6 +25,11 @@ export type SpalOperator = (typeof SPAL_OPERATORS)[number];
 export interface SpalKapalPair {
   tugboat: string;
   barge: string;
+  /** Only meaningful when kesediaanKapalDigabung === "tidak" — each Kapal
+   * gets its own availability window instead of the shared agreement-level
+   * one. */
+  mulai?: string;
+  selesai?: string;
 }
 
 export interface SpalAgreementInput {
@@ -39,6 +44,7 @@ export interface SpalAgreementInput {
   kesediaanKapalSelesai: string;
   posisiKapal: string;
   totalHariMuatBongkar: string;
+  kesediaanKapalDigabung: string;
   dendaDemurrage: number;
   namaPenandatangan: string;
   jabatan: string;
@@ -68,20 +74,26 @@ function required(value: string, label: string): string | null {
 }
 
 function validateAgreementFields(input: SpalAgreementInput): string | null {
+  const digabungYa = input.kesediaanKapalDigabung === "ya";
   return (
     required(input.namaPt, "Nama PT Customer") ??
     required(input.alamat, "Alamat") ??
     required(input.jettyMuat, "Pelabuhan Muat") ??
     required(input.jettyBongkar, "Pelabuhan Bongkar") ??
-    required(input.kesediaanKapalMulai, "Kesediaan Kapal (Mulai)") ??
-    required(input.kesediaanKapalSelesai, "Kesediaan Kapal (Selesai)") ??
-    (!input.kesediaanKapalMulai ||
-    !input.kesediaanKapalSelesai ||
-    input.kesediaanKapalMulai <= input.kesediaanKapalSelesai
+    (!digabungYa
       ? null
-      : "Kesediaan Kapal: tanggal mulai harus sebelum atau sama dengan tanggal selesai.") ??
+      : required(input.kesediaanKapalMulai, "Kesediaan Kapal (Mulai)") ??
+        required(input.kesediaanKapalSelesai, "Kesediaan Kapal (Selesai)") ??
+        (!input.kesediaanKapalMulai ||
+        !input.kesediaanKapalSelesai ||
+        input.kesediaanKapalMulai <= input.kesediaanKapalSelesai
+          ? null
+          : "Kesediaan Kapal: tanggal mulai harus sebelum atau sama dengan tanggal selesai.")) ??
     required(input.posisiKapal, "Posisi Kapal Saat Ini") ??
     required(input.totalHariMuatBongkar, "Total Hari Muat / Bongkar") ??
+    (["ya", "tidak"].includes(input.kesediaanKapalDigabung)
+      ? null
+      : "Kesediaan Kapal Digabung wajib dipilih.") ??
     required(input.namaPenandatangan, "Nama Penandatangan") ??
     required(input.jabatan, "Jabatan") ??
     (input.uangTambang > 0 ? null : "Uang Tambang harus lebih dari 0.") ??
@@ -91,7 +103,16 @@ function validateAgreementFields(input: SpalAgreementInput): string | null {
     (input.kapal.length > 0 &&
     input.kapal.every((k) => k.tugboat.trim() && k.barge.trim())
       ? null
-      : "Kapal (Tugboat/Barge) wajib dipilih, minimal 1 pasang.")
+      : "Kapal (Tugboat/Barge) wajib dipilih, minimal 1 pasang.") ??
+    (digabungYa ||
+    input.kapal.every(
+      (k) =>
+        (k.mulai ?? "").trim() !== "" &&
+        (k.selesai ?? "").trim() !== "" &&
+        (k.mulai ?? "") <= (k.selesai ?? "")
+    )
+      ? null
+      : "Kesediaan Kapal Untuk Dimuat (Mulai/Selesai) wajib diisi untuk setiap kapal, dan tanggal mulai harus sebelum atau sama dengan tanggal selesai.")
   );
 }
 
@@ -153,8 +174,8 @@ export async function createSpalAgreement(
     try {
       const [result] = await pool.query(
         `INSERT INTO spal_agreements
-          (operator, nomor, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, denda_demurrage, nama_penandatangan, jabatan, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (operator, nomor, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, kesediaan_kapal_digabung, denda_demurrage, nama_penandatangan, jabatan, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.operator,
           nomor,
@@ -165,10 +186,11 @@ export async function createSpalAgreement(
           input.operator === "SNP" ? input.deadfreight : null,
           input.jettyMuat,
           input.jettyBongkar,
-          input.kesediaanKapalMulai,
-          input.kesediaanKapalSelesai,
+          input.kesediaanKapalMulai || null,
+          input.kesediaanKapalSelesai || null,
           input.posisiKapal,
           input.totalHariMuatBongkar,
+          input.kesediaanKapalDigabung,
           input.dendaDemurrage,
           input.namaPenandatangan,
           input.jabatan,
@@ -179,8 +201,8 @@ export async function createSpalAgreement(
 
       for (const pair of input.kapal) {
         await pool.query(
-          `INSERT INTO spal_kapal (spal_agreement_id, tugboat, barge) VALUES (?, ?, ?)`,
-          [id, pair.tugboat, pair.barge]
+          `INSERT INTO spal_kapal (spal_agreement_id, tugboat, barge, kesediaan_kapal_mulai, kesediaan_kapal_selesai) VALUES (?, ?, ?, ?, ?)`,
+          [id, pair.tugboat, pair.barge, pair.mulai || null, pair.selesai || null]
         );
       }
 
@@ -230,6 +252,7 @@ function rowToAgreement(row: RowDataPacket, kapal: SpalKapalPair[]): SpalAgreeme
     kesediaanKapalSelesai: toIsoDateOnly(row.kesediaan_kapal_selesai),
     posisiKapal: String(row.posisi_kapal ?? ""),
     totalHariMuatBongkar: String(row.total_hari_muat_bongkar ?? ""),
+    kesediaanKapalDigabung: String(row.kesediaan_kapal_digabung ?? "tidak"),
     dendaDemurrage: Number(row.denda_demurrage),
     namaPenandatangan: String(row.nama_penandatangan),
     jabatan: String(row.jabatan),
@@ -247,14 +270,19 @@ async function listKapalByAgreementIds(
   if (ids.length === 0) return byId;
 
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT spal_agreement_id, tugboat, barge FROM spal_kapal
+    `SELECT spal_agreement_id, tugboat, barge, kesediaan_kapal_mulai, kesediaan_kapal_selesai FROM spal_kapal
      WHERE spal_agreement_id IN (?) ORDER BY id ASC`,
     [ids]
   );
   for (const row of rows) {
     const agreementId = Number(row.spal_agreement_id);
     const list = byId.get(agreementId) ?? [];
-    list.push({ tugboat: String(row.tugboat), barge: String(row.barge) });
+    list.push({
+      tugboat: String(row.tugboat),
+      barge: String(row.barge),
+      mulai: toIsoDateOnly(row.kesediaan_kapal_mulai),
+      selesai: toIsoDateOnly(row.kesediaan_kapal_selesai),
+    });
     byId.set(agreementId, list);
   }
   return byId;
@@ -340,6 +368,7 @@ export interface SpalUpdateInput {
   kesediaanKapalSelesai?: string;
   posisiKapal?: string;
   totalHariMuatBongkar?: string;
+  kesediaanKapalDigabung?: string;
   dendaDemurrage?: number;
   namaPenandatangan?: string;
   jabatan?: string;
@@ -374,6 +403,7 @@ export async function updateSpalAgreement(
     kesediaanKapalSelesai: input.kesediaanKapalSelesai ?? existing.kesediaanKapalSelesai,
     posisiKapal: input.posisiKapal ?? existing.posisiKapal,
     totalHariMuatBongkar: input.totalHariMuatBongkar ?? existing.totalHariMuatBongkar,
+    kesediaanKapalDigabung: input.kesediaanKapalDigabung ?? existing.kesediaanKapalDigabung,
     dendaDemurrage: input.dendaDemurrage ?? existing.dendaDemurrage,
     namaPenandatangan: input.namaPenandatangan ?? existing.namaPenandatangan,
     jabatan: input.jabatan ?? existing.jabatan,
@@ -398,7 +428,7 @@ export async function updateSpalAgreement(
     `UPDATE spal_agreements SET
        operator = ?, nomor = ?, nama_pt = ?, alamat = ?, uang_tambang = ?, deadfreight = ?, jetty_muat = ?, jetty_bongkar = ?,
        kesediaan_kapal_mulai = ?, kesediaan_kapal_selesai = ?, posisi_kapal = ?,
-       total_hari_muat_bongkar = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?
+       total_hari_muat_bongkar = ?, kesediaan_kapal_digabung = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?
      WHERE id = ?`,
     [
       merged.operator,
@@ -409,10 +439,11 @@ export async function updateSpalAgreement(
       merged.operator === "SNP" ? merged.deadfreight : null,
       merged.jettyMuat,
       merged.jettyBongkar,
-      merged.kesediaanKapalMulai,
-      merged.kesediaanKapalSelesai,
+      merged.kesediaanKapalMulai || null,
+      merged.kesediaanKapalSelesai || null,
       merged.posisiKapal,
       merged.totalHariMuatBongkar,
+      merged.kesediaanKapalDigabung,
       merged.dendaDemurrage,
       merged.namaPenandatangan,
       merged.jabatan,
@@ -424,8 +455,8 @@ export async function updateSpalAgreement(
     await pool.query(`DELETE FROM spal_kapal WHERE spal_agreement_id = ?`, [id]);
     for (const pair of merged.kapal) {
       await pool.query(
-        `INSERT INTO spal_kapal (spal_agreement_id, tugboat, barge) VALUES (?, ?, ?)`,
-        [id, pair.tugboat, pair.barge]
+        `INSERT INTO spal_kapal (spal_agreement_id, tugboat, barge, kesediaan_kapal_mulai, kesediaan_kapal_selesai) VALUES (?, ?, ?, ?, ?)`,
+        [id, pair.tugboat, pair.barge, pair.mulai || null, pair.selesai || null]
       );
     }
   }
@@ -502,7 +533,7 @@ function injectAlamatRuns(documentXml: string, alamat: string): string {
 /** Splits the template run containing `%%NAMA_DATA_KAPAL%%` into one run per
  * tugboat/barge pair, reusing that run's original `<w:rPr>` formatting —
  * same technique as injectAlamatRuns. A single pair renders as plain text;
- * two or more render as a bulleted list, one bullet per pair. */
+ * two or more render as a numbered list, one number per pair. */
 function injectKapalRuns(documentXml: string, kapal: SpalKapalPair[]): string {
   const runPattern =
     /<w:r>(<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*?<\/w:rPr>)?<w:t[^>]*>%%NAMA_DATA_KAPAL%%<\/w:t><\/w:r>/;
@@ -510,8 +541,42 @@ function injectKapalRuns(documentXml: string, kapal: SpalKapalPair[]): string {
   if (!match) return documentXml;
 
   const rPr = match[1] ?? "";
-  const bullet = kapal.length > 1 ? "• " : "";
-  const lines = kapal.map((pair) => `${bullet}${pair.tugboat} / ${pair.barge}`);
+  const numbered = kapal.length > 1;
+  const lines = kapal.map(
+    (pair, i) =>
+      `${numbered ? `${i + 1}. ` : ""}${pair.tugboat} / ${pair.barge}`
+  );
+  const runs = lines
+    .map((line) => `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`)
+    .join(`<w:r>${rPr}<w:br/></w:r>`);
+
+  return documentXml.replace(match[0], runs);
+}
+
+/** Splits the template run containing `%%KESEDIAAN_KAPAL%%` the same way as
+ * injectKapalRuns — when "Kesediaan Kapal Digabung?" is "tidak", each Kapal's
+ * own Mulai/Selesai renders on its own (numbered, if more than one) line
+ * lined up with its row in %%NAMA_DATA_KAPAL%%, instead of the single
+ * shared agreement-level range. */
+function injectKesediaanKapalRuns(
+  documentXml: string,
+  agreement: SpalAgreement
+): string {
+  const runPattern =
+    /<w:r>(<w:rPr>(?:(?!<\/w:rPr>)[\s\S])*?<\/w:rPr>)?<w:t[^>]*>%%KESEDIAAN_KAPAL%%<\/w:t><\/w:r>/;
+  const match = runPattern.exec(documentXml);
+  if (!match) return documentXml;
+
+  const rPr = match[1] ?? "";
+  const perKapal =
+    agreement.kesediaanKapalDigabung === "tidak" && agreement.kapal.length > 0;
+  const numbered = perKapal && agreement.kapal.length > 1;
+  const lines = perKapal
+    ? agreement.kapal.map(
+        (pair, i) =>
+          `${numbered ? `${i + 1}. ` : ""}${formatTanggalRangeID(pair.mulai ?? "", pair.selesai ?? "")}`
+      )
+    : [formatTanggalRangeID(agreement.kesediaanKapalMulai, agreement.kesediaanKapalSelesai)];
   const runs = lines
     .map((line) => `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`)
     .join(`<w:r>${rPr}<w:br/></w:r>`);
@@ -529,6 +594,7 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
 
   xml = injectAlamatRuns(xml, agreement.alamat);
   xml = injectKapalRuns(xml, agreement.kapal);
+  xml = injectKesediaanKapalRuns(xml, agreement);
 
   const demurrageClause =
     agreement.dendaDemurrage > 0
@@ -550,10 +616,6 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
     "%%DEADFREIGHT%%": `${formatRupiahAmount(agreement.deadfreight)} MT`,
     "%%JETTY_MUAT%%": agreement.jettyMuat,
     "%%JETTY_BONGKAR%%": agreement.jettyBongkar,
-    "%%KESEDIAAN_KAPAL%%": formatTanggalRangeID(
-      agreement.kesediaanKapalMulai,
-      agreement.kesediaanKapalSelesai
-    ),
     "%%POSISI_KAPAL%%": agreement.posisiKapal,
     "%%TOTAL_HARI_MUAT_BONGKAR%%": agreement.totalHariMuatBongkar,
     "%%DEMURRAGE_CLAUSE%%": demurrageClause,

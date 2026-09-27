@@ -53,7 +53,12 @@
         </div>
         <div class="col-md-2">
           <label class="form-label">Vendor</label>
-          <input name="vendor" class="form-control" placeholder="BMC">
+          <select name="vendor" class="form-select">
+            <option value="">-- Pilih Vendor --</option>
+            <% (vendorOptions || []).forEach(function(v) { %>
+              <option value="<%= v %>"><%= v %></option>
+            <% }) %>
+          </select>
         </div>
         <div class="col-md-2">
           <label class="form-label">Kontrak</label>
@@ -124,6 +129,7 @@
 </div>
 
 <script>
+const VENDOR_OPTIONS = <%- JSON.stringify(vendorOptions || []) %>;
 const alertBox = document.getElementById('alertBox');
 
 function showAlert(type, msg){
@@ -158,12 +164,21 @@ async function postAjax(payload){
 
 const tbody = document.getElementById('tbody');
 
+function vendorSelectMarkup(current){
+  const options = VENDOR_OPTIONS.slice();
+  const cur = current ?? '';
+  if (cur !== '' && !options.includes(cur)) options.push(cur);
+  const opts = ['<option value="">-- Pilih Vendor --</option>']
+    .concat(options.map(v => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(v)}</option>`));
+  return `<select class="form-select form-select-sm" name="vendor">${opts.join('')}</select>`;
+}
+
 function rowTemplate(r){
   return `
   <tr data-id="${r.id}">
     <td><input class="form-control form-control-sm" name="tugboat" value="${escapeHtml(r.tugboat)}"></td>
     <td><input class="form-control form-control-sm" name="barge" value="${escapeHtml(r.barge)}"></td>
-    <td><input class="form-control form-control-sm" name="vendor" value="${escapeHtml(r.vendor)}"></td>
+    <td>${vendorSelectMarkup(r.vendor)}</td>
     <td><input class="form-control form-control-sm" name="kontrak" value="${escapeHtml(r.kontrak)}"></td>
     <td><input class="form-control form-control-sm" name="muatan" value="${escapeHtml(r.muatan)}"></td>
     <td><input class="form-control form-control-sm" name="penalty" value="${escapeHtml(r.penalty)}"></td>
@@ -302,7 +317,7 @@ tbody.addEventListener('click', async (e) => {
   if (e.target.classList.contains('btnUpdate')){
     hideAlert();
     const payload = { action: 'update', id };
-    tr.querySelectorAll('input[name]').forEach(el => {
+    tr.querySelectorAll('input[name], select[name]').forEach(el => {
       payload[el.name] = el.value.trim();
     });
 

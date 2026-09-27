@@ -142,22 +142,42 @@ describe("fetchBiKurs", () => {
     expect(rows).toEqual([]);
   });
 
-  it("returns null on HTTP failure (retry-worthy)", async () => {
-    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", fakeFetch("", 500));
+  it("returns null after retries are exhausted on HTTP failure", async () => {
+    const fetchImpl = fakeFetch("", 500);
+    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", fetchImpl, 3, 0);
     expect(rows).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
-  it("returns null when the network throws", async () => {
+  it("returns null after retries are exhausted when the network throws", async () => {
     const throwing = vi.fn(async () => {
       throw new Error("network down");
     }) as unknown as typeof fetch;
-    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", throwing);
+    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", throwing, 3, 0);
     expect(rows).toBeNull();
+    expect(throwing).toHaveBeenCalledTimes(3);
   });
 
-  it("returns null on unparseable XML", async () => {
-    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", fakeFetch("<<not xml"));
+  it("returns null on unparseable XML without retrying (deterministic failure)", async () => {
+    const fetchImpl = fakeFetch("<<not xml");
+    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", fetchImpl, 3, 0);
     expect(rows).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers on a retry after a transient failure", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls++;
+      if (calls === 1) throw new Error("connection reset");
+      return new Response(XML_TWO_ROWS, { status: 200 });
+    }) as unknown as typeof fetch;
+    const rows = await fetchBiKurs(jisdorConfig, "USD", "2024-01-01", "2024-01-05", fetchImpl, 3, 0);
+    expect(rows).toEqual([
+      { tanggal: "2024-01-02", kurs: 15645 },
+      { tanggal: "2024-01-03", kurs: 15700.5 },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -179,10 +199,10 @@ describe("fetchBiKursCached", () => {
 
   it("does not cache a failed fetch", async () => {
     const failing = fakeFetch("", 500);
-    const result = await fetchBiKursCached(jisdorConfig, "USD", "2024-01-01", "2024-01-05", 900, failing);
+    const result = await fetchBiKursCached(jisdorConfig, "USD", "2024-01-01", "2024-01-05", 900, failing, 1, 0);
     expect(result).toBeNull();
     expect(failing).toHaveBeenCalledTimes(1);
-    const again = await fetchBiKursCached(jisdorConfig, "USD", "2024-01-01", "2024-01-05", 900, failing);
+    const again = await fetchBiKursCached(jisdorConfig, "USD", "2024-01-01", "2024-01-05", 900, failing, 1, 0);
     expect(again).toBeNull();
     expect(failing).toHaveBeenCalledTimes(2);
   });

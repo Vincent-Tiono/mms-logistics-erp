@@ -38,6 +38,7 @@ function fixtureAgreement(overrides: Partial<SpalAgreement> = {}): SpalAgreement
     kesediaanKapalSelesai: "2026-05-11",
     posisiKapal: "Perairan Taboneo",
     totalHariMuatBongkar: "7 Hari",
+    kesediaanKapalDigabung: "ya",
     dendaDemurrage: 35_000_000,
     namaPenandatangan: "Budi Santoso",
     jabatan: "Direktur Utama",
@@ -187,8 +188,8 @@ describe("buildSpalDocx", () => {
       })
     );
     const xml = extractDocumentXml(buffer);
-    expect(xml).toContain("• TB. EQUATOR 09 / BG. FINANCIA 39");
-    expect(xml).toContain("• TB. MARINA 2201 / BG. MARINE POWER 3037");
+    expect(xml).toContain("1. TB. EQUATOR 09 / BG. FINANCIA 39");
+    expect(xml).toContain("2. TB. MARINA 2201 / BG. MARINE POWER 3037");
     expect(xml).toMatch(
       /EQUATOR 09 \/ BG\. FINANCIA 39<\/w:t><\/w:r><w:r>.*?<w:br\s*\/>.*?<\/w:r><w:r>.*?MARINA 2201/
     );
@@ -200,6 +201,48 @@ describe("buildSpalDocx", () => {
     );
     const xml = extractDocumentXml(buffer);
     expect(xml).toContain("5.000 MT");
+  });
+
+  it("uses the shared Kesediaan Kapal range when digabung is ya, even with multiple kapal", () => {
+    const buffer = buildSpalDocx(
+      fixtureAgreement({
+        kesediaanKapalDigabung: "ya",
+        kesediaanKapalMulai: "2026-05-09",
+        kesediaanKapalSelesai: "2026-05-11",
+        kapal: [
+          { tugboat: "TB. EQUATOR 09", barge: "BG. FINANCIA 39" },
+          { tugboat: "TB. MARINA 2201", barge: "BG. MARINE POWER 3037" },
+        ],
+      })
+    );
+    const xml = extractDocumentXml(buffer);
+    expect(xml).toContain("9 – 11 Mei 2026");
+  });
+
+  it("writes each kapal's own Kesediaan Kapal range, numbered, when digabung is tidak", () => {
+    const buffer = buildSpalDocx(
+      fixtureAgreement({
+        kesediaanKapalDigabung: "tidak",
+        kapal: [
+          { tugboat: "TB. EQUATOR 09", barge: "BG. FINANCIA 39", mulai: "2026-05-09", selesai: "2026-05-11" },
+          { tugboat: "TB. MARINA 2201", barge: "BG. MARINE POWER 3037", mulai: "2026-05-30", selesai: "2026-06-02" },
+        ],
+      })
+    );
+    const xml = extractDocumentXml(buffer);
+    expect(xml).toContain("1. 9 – 11 Mei 2026");
+    expect(xml).toContain("2. 30 Mei 2026 – 2 Juni 2026");
+  });
+
+  it("writes a single kapal's own Kesediaan Kapal range as plain text, no numbering, when digabung is tidak", () => {
+    const buffer = buildSpalDocx(
+      fixtureAgreement({
+        kesediaanKapalDigabung: "tidak",
+        kapal: [{ tugboat: "TB. EQUATOR 09", barge: "BG. FINANCIA 39", mulai: "2026-05-09", selesai: "2026-05-11" }],
+      })
+    );
+    const xml = extractDocumentXml(buffer);
+    expect(xml).toContain(">9 – 11 Mei 2026<");
   });
 
   it("builds a filename from the sanitized nomor", () => {

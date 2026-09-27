@@ -23,6 +23,234 @@
         </div>
       </div>
 
+      <div class="card mt-3" id="mhuDashboardCard">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+            <h5 class="m-0">MHU Responsibility</h5>
+            <div class="d-flex align-items-center gap-2">
+              <select id="mhu_year" class="form-select form-select-sm" style="width:auto;">
+                <option value="">-- Tahun --</option>
+              </select>
+              <select id="mhu_month" class="form-select form-select-sm" style="width:auto;" disabled>
+                <option value="">-- Bulan --</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="mhuResponsibilityTable">
+              <colgroup>
+                <col style="width:220px">
+                <col style="width:160px">
+                <col style="width:160px">
+                <col style="width:160px">
+              </colgroup>
+              <thead class="table-light">
+                <tr>
+                  <th>Activity</th>
+                  <th class="text-center">Budget (Days)</th>
+                  <th class="text-center">Actual (Days)</th>
+                  <th class="text-center">Variance</th>
+                </tr>
+              </thead>
+              <tbody id="mhuResponsibilityBody">
+                <tr><td colspan="4" class="text-center text-muted py-3">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted mt-2 d-none" id="mhuNoDataNote"></div>
+        </div>
+      </div>
+
+      <div class="card mt-3" id="mhuVendorDashboardCard">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="m-0">Vendor Responsibility</h5>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="mhuVendorResponsibilityTable">
+              <colgroup>
+                <col style="width:220px">
+                <col style="width:160px">
+                <col style="width:160px">
+                <col style="width:160px">
+              </colgroup>
+              <thead class="table-light">
+                <tr>
+                  <th>Activity</th>
+                  <th class="text-center">Budget (Days)</th>
+                  <th class="text-center">Actual (Days)</th>
+                  <th class="text-center">Variance</th>
+                </tr>
+              </thead>
+              <tbody id="mhuVendorResponsibilityBody">
+                <tr><td colspan="4" class="text-center text-muted py-3">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted mt-2 d-none" id="mhuVendorNoDataNote"></div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-3">
+        <div class="col-lg-6">
+          <div class="card h-100" id="mhuJettyDetailCard">
+            <div class="card-body">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="m-0">Waiting Loading Jetty Detail</h5>
+              </div>
+              <div class="d-flex align-items-center justify-content-center flex-wrap gap-4">
+                <div style="position:relative;width:220px;height:220px;">
+                  <canvas id="mhuJettyDetailChart" width="220" height="220"></canvas>
+                  <div class="d-flex flex-column align-items-center justify-content-center"
+                       style="position:absolute;inset:0;pointer-events:none;">
+                    <div class="fw-bold text-center" style="font-size:1.75rem;line-height:1.15;" id="mhuJettyDetailCenterLabel">0.0<br>Day</div>
+                  </div>
+                </div>
+                <div class="d-flex flex-column gap-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span style="width:14px;height:14px;background:#2f6f6d;display:inline-block;border-radius:3px;"></span>
+                    <span>Barges arrival Early <span class="fw-semibold" id="mhuJettyLegendArrivalValue">-</span></span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span style="width:14px;height:14px;background:#e5e5e5;display:inline-block;border-radius:3px;"></span>
+                    <span>Waiting Plan loading <span class="fw-semibold" id="mhuJettyLegendWaitingValue">-</span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="small text-muted mt-2 d-none text-center" id="mhuJettyNoDataNote"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="card h-100" id="mhuDischMvDetailCard">
+            <div class="card-body">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="m-0">Waiting Disch MV Detail</h5>
+              </div>
+              <div style="position:relative;height:340px;">
+                <canvas id="mhuDischMvDetailChart"></canvas>
+              </div>
+              <div class="small text-muted mt-2 d-none text-center" id="mhuDischMvNoDataNote"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-3" id="camDashboardCard">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+            <h5 class="m-0">MHU Responsibility</h5>
+            <div class="d-flex align-items-center gap-2">
+              <select id="cam_year" class="form-select form-select-sm" style="width:auto;">
+                <option value="">-- Tahun --</option>
+              </select>
+              <select id="cam_month" class="form-select form-select-sm" style="width:auto;" disabled>
+                <option value="">-- Bulan --</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="camResponsibilityTable">
+              <colgroup>
+                <col style="width:220px">
+                <col style="width:160px">
+                <col style="width:160px">
+                <col style="width:160px">
+              </colgroup>
+              <thead class="table-light">
+                <tr>
+                  <th>Activity</th>
+                  <th class="text-center">Budget (Days)</th>
+                  <th class="text-center">Actual (Days)</th>
+                  <th class="text-center">Variance</th>
+                </tr>
+              </thead>
+              <tbody id="camResponsibilityBody">
+                <tr><td colspan="4" class="text-center text-muted py-3">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted mt-2 d-none" id="camNoDataNote"></div>
+        </div>
+      </div>
+
+      <div class="card mt-3" id="camVendorDashboardCard">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="m-0">Vendor Responsibility</h5>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="camVendorResponsibilityTable">
+              <colgroup>
+                <col style="width:220px">
+                <col style="width:160px">
+                <col style="width:160px">
+                <col style="width:160px">
+              </colgroup>
+              <thead class="table-light">
+                <tr>
+                  <th>Activity</th>
+                  <th class="text-center">Budget (Days)</th>
+                  <th class="text-center">Actual (Days)</th>
+                  <th class="text-center">Variance</th>
+                </tr>
+              </thead>
+              <tbody id="camVendorResponsibilityBody">
+                <tr><td colspan="4" class="text-center text-muted py-3">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted mt-2 d-none" id="camVendorNoDataNote"></div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-3">
+        <div class="col-lg-6">
+          <div class="card h-100" id="camJettyDetailCard">
+            <div class="card-body">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="m-0">Waiting Loading Jetty Detail</h5>
+              </div>
+              <div class="d-flex align-items-center justify-content-center flex-wrap gap-4">
+                <div style="position:relative;width:220px;height:220px;">
+                  <canvas id="camJettyDetailChart" width="220" height="220"></canvas>
+                  <div class="d-flex flex-column align-items-center justify-content-center"
+                       style="position:absolute;inset:0;pointer-events:none;">
+                    <div class="fw-bold text-center" style="font-size:1.75rem;line-height:1.15;" id="camJettyDetailCenterLabel">0.0<br>Day</div>
+                  </div>
+                </div>
+                <div class="d-flex flex-column gap-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span style="width:14px;height:14px;background:#2f6f6d;display:inline-block;border-radius:3px;"></span>
+                    <span>Barges arrival Early <span class="fw-semibold" id="camJettyLegendArrivalValue">-</span></span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span style="width:14px;height:14px;background:#e5e5e5;display:inline-block;border-radius:3px;"></span>
+                    <span>Waiting Plan loading <span class="fw-semibold" id="camJettyLegendWaitingValue">-</span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="small text-muted mt-2 d-none text-center" id="camJettyNoDataNote"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="card h-100" id="camDischMvDetailCard">
+            <div class="card-body">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="m-0">Waiting Disch MV Detail</h5>
+              </div>
+              <div style="position:relative;height:340px;">
+                <canvas id="camDischMvDetailChart"></canvas>
+              </div>
+              <div class="small text-muted mt-2 d-none text-center" id="camDischMvNoDataNote"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="card mt-3" id="allOperationsCard">
         <div class="card-body">
           <div class="d-flex align-items-center justify-content-between mb-3">
@@ -188,6 +416,16 @@
   </div>
 
   <style>
+    table[id$="ResponsibilityTable"] {
+      table-layout: fixed;
+    }
+    table[id$="ResponsibilityTable"] th,
+    table[id$="ResponsibilityTable"] td {
+      height: 56px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     #cycleTimeTable thead th,
     #allOperationsTable thead th {
       white-space: nowrap;
@@ -235,12 +473,17 @@
     </div>
   </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script type="module">
 import {
   displayValue, headerKeys, buildHeaderCells, groupRowsByVessel, buildRowValues, fetchJson,
 } from '/assets/js/tlu-operation-shared.mjs';
 import { init as initCycleTime } from '/assets/js/tlu-operation-cycle-time.mjs';
 import { init as initExportCsv } from '/assets/js/tlu-operation-export-csv.mjs';
+import { init as initMhuDashboard } from '/assets/js/tlu-operation-mhu-dashboard.mjs';
+import { init as initJettyDetailChart } from '/assets/js/tlu-operation-jetty-chart.mjs';
+import { init as initDischMvDetailChart } from '/assets/js/tlu-operation-disch-mv-chart.mjs';
 
 // Port of the "All Years / All Vessels" landing table from
 // Operation/8tluoperation.php. Per docs/adr/0001-tlu-grouped-export-computes-client-side.md,
@@ -341,6 +584,13 @@ allOperationsPageSizeSelect.addEventListener('change', () => {
 
 initCycleTime({ vesselPeriods, optionLists });
 initExportCsv({ vesselPeriods });
+initMhuDashboard({ vesselPeriods, shipper: 'MHU', idPrefix: 'mhu' });
+initJettyDetailChart({ shipper: 'MHU', idPrefix: 'mhu' });
+initDischMvDetailChart({ shipper: 'MHU', idPrefix: 'mhu' });
+
+initMhuDashboard({ vesselPeriods, shipper: 'CAM', idPrefix: 'cam' });
+initJettyDetailChart({ shipper: 'CAM', idPrefix: 'cam' });
+initDischMvDetailChart({ shipper: 'CAM', idPrefix: 'cam' });
 
 // ===== Landing: two-option switcher (Cycle Time / Export CSV) =====
 

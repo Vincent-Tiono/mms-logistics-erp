@@ -16,7 +16,11 @@
   var path = window.location.pathname;
   var activeLink = null;
   document.querySelectorAll('.nav-item-link').forEach(function(link){
-    if (link.getAttribute('href') === path) {
+    var href = link.getAttribute('href') || '';
+    var linkUrl = new URL(href, window.location.origin);
+    var matches = linkUrl.pathname === path &&
+      (!linkUrl.search || linkUrl.search === window.location.search);
+    if (matches) {
       link.classList.add('active');
       activeLink = link;
     }

@@ -1,0 +1,175 @@
+<%- include('partials/header', { pageTitle: 'Kontrak - From Vendor', username, divisi }) %>
+<%- include('partials/sidebar', { divisi }) %>
+
+<div class="content">
+
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h4 class="m-0">Kontrak - From Vendor</h4>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header card-toggle d-flex justify-content-between align-items-center" role="button"
+         data-bs-toggle="collapse" data-bs-target="#collapseKontrakVendorForm" aria-expanded="true" aria-controls="collapseKontrakVendorForm">
+      <h6 class="m-0">Upload Kontrak Vendor</h6>
+      <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>
+    <div class="collapse show" id="collapseKontrakVendorForm">
+      <div class="card-body">
+        <div id="kontrakVendorError" class="alert alert-danger d-none"></div>
+        <form id="kontrakVendorForm" class="row g-3" enctype="multipart/form-data">
+          <div class="col-md-3">
+            <label for="kv_customer" class="form-label mb-1">Customer</label>
+            <select id="kv_customer" name="customer" class="form-select" required>
+              <option value="">-- pilih --</option>
+              <option value="SJN">SJN</option>
+              <option value="SNP">SNP</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="kv_vendor" class="form-label mb-1">Vendor</label>
+            <select id="kv_vendor" name="vendor" class="form-select" required>
+              <option value="">-- pilih --</option>
+              <% vendorNames.forEach(function (v) { %>
+                <option value="<%= v %>"><%= v %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="kv_file" class="form-label mb-1">File PDF Kontrak</label>
+            <input type="file" id="kv_file" name="file" class="form-control" accept="application/pdf" required>
+          </div>
+          <div class="col-md-1 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary w-100" style="background:#0d4d94; border-color:#0d4d94;">Upload</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table mb-0 align-middle text-nowrap">
+          <thead class="table-light">
+            <tr>
+              <th class="py-3 px-4">Customer</th>
+              <th class="py-3 px-4">Vendor</th>
+              <th class="py-3 px-4">File</th>
+              <th class="py-3 px-4">Tanggal Unggah</th>
+              <th class="py-3 px-4">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="kontrakVendorRowsBody">
+            <% if (vendorContracts.length === 0) { %>
+              <tr><td colspan="5" class="text-center text-muted py-4">Belum ada kontrak vendor.</td></tr>
+            <% } else { vendorContracts.forEach(function (c) { %>
+              <tr data-id="<%= c.id %>">
+                <td class="px-4"><%= c.customer %></td>
+                <td class="px-4"><%= c.vendor %></td>
+                <td class="px-4"><%= c.filename %></td>
+                <td class="px-4"><%= new Date(c.uploadedAt).toLocaleDateString('id-ID') %></td>
+                <td class="px-4">
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary kontrakVendorViewBtn" data-id="<%= c.id %>" data-filename="<%= c.filename %>">Lihat</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="/kontrak/vendor?download=vendor_contract&id=<%= c.id %>">Unduh</a>
+                    <button type="button" class="btn btn-sm btn-outline-danger kontrakVendorDeleteBtn" data-id="<%= c.id %>">Hapus</button>
+                  </div>
+                </td>
+              </tr>
+            <% }); } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="kontrakVendorModal" tabindex="-1" aria-labelledby="kontrakVendorModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-content" style="height:100vh;">
+        <div class="modal-header">
+          <h5 class="modal-title" id="kontrakVendorModalTitle">Kontrak Vendor</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <iframe id="kontrakVendorFrame" src="" style="width:100%; height:100%; border:0;"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('kontrakVendorForm')?.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var form = e.target;
+      var btn = form.querySelector('button[type="submit"]');
+      var errorBox = document.getElementById('kontrakVendorError');
+      errorBox.classList.add('d-none');
+      btn.disabled = true;
+      btn.textContent = 'Mengunggah...';
+
+      try {
+        var res = await fetch('/kontrak/vendor/vendor-contract', { method: 'POST', body: new FormData(form) });
+        var data = await res.json();
+        if (!data.ok) {
+          errorBox.textContent = data.msg || 'Gagal mengunggah kontrak.';
+          errorBox.classList.remove('d-none');
+          return;
+        }
+        window.location.href = '/kontrak/vendor';
+      } catch (err) {
+        errorBox.textContent = 'Terjadi kesalahan jaringan.';
+        errorBox.classList.remove('d-none');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Upload';
+      }
+    });
+
+    var kontrakVendorModalEl = document.getElementById('kontrakVendorModal');
+    var kontrakVendorModal = null;
+
+    document.getElementById('kontrakVendorRowsBody')?.addEventListener('click', async function (e) {
+      var viewBtn = e.target.closest('.kontrakVendorViewBtn');
+      if (viewBtn) {
+        document.getElementById('kontrakVendorModalTitle').textContent = viewBtn.dataset.filename || 'Kontrak Vendor';
+        document.getElementById('kontrakVendorFrame').src = '/kontrak/vendor?download=vendor_contract&id=' + viewBtn.dataset.id + '&inline=1';
+        if (!kontrakVendorModal) kontrakVendorModal = new bootstrap.Modal(kontrakVendorModalEl);
+        kontrakVendorModal.show();
+        return;
+      }
+
+      var deleteBtn = e.target.closest('.kontrakVendorDeleteBtn');
+      if (deleteBtn) {
+        if (!confirm('Hapus kontrak vendor ini?')) return;
+        deleteBtn.disabled = true;
+        try {
+          var res = await fetch('/kontrak/vendor/vendor-contract/' + deleteBtn.dataset.id, { method: 'DELETE' });
+          var data = await res.json();
+          if (!res.ok || !data.ok) {
+            alert(data.msg || 'Gagal menghapus kontrak.');
+            deleteBtn.disabled = false;
+            return;
+          }
+          var tr = deleteBtn.closest('tr');
+          var tbody = tr.parentElement;
+          tr.remove();
+          if (!tbody.querySelector('tr')) {
+            var emptyRow = document.createElement('tr');
+            emptyRow.innerHTML = '<td colspan="5" class="text-center text-muted py-4">Belum ada kontrak vendor.</td>';
+            tbody.appendChild(emptyRow);
+          }
+        } catch (err) {
+          alert('Terjadi kesalahan jaringan.');
+          deleteBtn.disabled = false;
+        }
+      }
+    });
+
+    document.getElementById('kontrakVendorModal')?.addEventListener('hidden.bs.modal', function () {
+      document.getElementById('kontrakVendorFrame').src = '';
+    });
+  </script>
+
+</div>
+
+<%- include('partials/footer') %>
