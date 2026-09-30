@@ -513,6 +513,29 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
 }
 
 /**
+ * Creates `spal_revisions`: at most one uploaded revision document (PDF/DOCX)
+ * per SPAL agreement, stored as a blob like the vendor contracts. Reupload
+ * replaces the row.
+ */
+export async function ensureSpalRevisionsTable(
+  pool: mysql.Pool
+): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS spal_revisions (
+      agreement_id INT UNSIGNED NOT NULL PRIMARY KEY,
+      filename VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(100) NOT NULL,
+      file_size INT UNSIGNED NOT NULL,
+      file_data LONGBLOB NOT NULL,
+      uploaded_by VARCHAR(150) DEFAULT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_spal_revisions_agreement FOREIGN KEY (agreement_id)
+        REFERENCES spal_agreements (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+}
+
+/**
  * Creates `spal_vendor_contracts`, backing the SPAL "From Vendor" submodule:
  * one uploaded PDF contract per Customer (SJN/SNP) + Vendor pairing. The PDF
  * itself is stored as a blob (not on disk) so it survives container restarts

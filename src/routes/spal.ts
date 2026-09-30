@@ -25,6 +25,11 @@ import {
   type SpalKapalPair,
   type SpalUpdateInput,
 } from "../services/spal.service.js";
+import {
+  getSpalRevisionFile,
+  listSpalRevisionMeta,
+  upsertSpalRevision,
+} from "../services/spal-revision.service.js";
 import { listVendors } from "../services/vendor.service.js";
 
 interface SpalFormValues {
@@ -176,6 +181,23 @@ export async function spalRoutes(app: FastifyInstance) {
           .send(buffer);
       }
 
+      if (req.query.download === "revisi") {
+        const id = Number.parseInt(req.query.id ?? "", 10);
+        if (!(id > 0)) return reply.code(400).send("ID tidak valid.");
+        const file = await getSpalRevisionFile(pool, id);
+        if (!file) {
+          return reply.code(404).send("Revisi SPAL tidak ditemukan.");
+        }
+        const disposition =
+          req.query.inline === "1"
+            ? `inline; filename="${file.filename.replace(/[^\x20-\x7e]/g, "_")}"`
+            : contentDispositionAttachment(file.filename);
+        return reply
+          .type(file.mimeType)
+          .header("Content-Disposition", disposition)
+          .send(file.data);
+      }
+
       if (req.query.download === "vendor_contract") {
         const id = Number.parseInt(req.query.id ?? "", 10);
         if (!(id > 0)) return reply.code(400).send("ID tidak valid.");
@@ -216,6 +238,10 @@ export async function spalRoutes(app: FastifyInstance) {
       const tugboatOptions = [...new Set(bargesRows.map((b) => b.tugboat))].sort();
       const bargeOptions = [...new Set(bargesRows.map((b) => b.barge))].sort();
       const vendorNames = [...new Set(vendorRows.map((v) => v.vendor))].sort();
+      const revisions = await listSpalRevisionMeta(
+        pool,
+        result.pageData.map((r) => r.id)
+      );
       const pageUrl = (p: number) =>
         buildQueryString({ dari, sampai, customer, page: String(p), per_page: String(result.perPage) });
 
@@ -239,6 +265,7 @@ export async function spalRoutes(app: FastifyInstance) {
         sampaiInput: sampai,
         customerInput: customer,
         rows: result.pageData,
+        revisions,
         page: result.page,
         totalPages: result.totalPages,
         totalRows: result.totalRows,
@@ -336,6 +363,10 @@ export async function spalRoutes(app: FastifyInstance) {
           sampaiInput: "",
           customerInput: "",
           rows: listResult.pageData,
+          revisions: await listSpalRevisionMeta(
+            pool,
+            listResult.pageData.map((r) => r.id)
+          ),
           page: listResult.page,
           totalPages: listResult.totalPages,
           totalRows: listResult.totalRows,
@@ -490,6 +521,38 @@ export async function spalRoutes(app: FastifyInstance) {
       if (!result.ok) {
         return reply.code(404).send(result);
       }
+      return reply.send(result);
+    }
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/spal/:id/revisi",
+    { preHandler: requireGate },
+    async (req, reply) => {
+      const pool = dbPool("databarging");
+      const id = Number.parseInt(req.params.id, 10);
+      if (!(id > 0)) {
+        return reply.code(400).send({ ok: false, msg: "ID tidak valid." });
+      }
+      if (!req.isMultipart()) {
+        return reply
+          .code(400)
+          .send({ ok: false, msg: "Permintaan harus multipart/form-data." });
+      }
+      const file = await req.file({ limits: { fileSize: 20 * 1024 * 1024 } });
+      if (!file) {
+        return reply.send({ ok: false, msg: "File wajib diunggah." });
+      }
+      const buffer = await file.toBuffer();
+      if (file.file.truncated) {
+        return reply.send({ ok: false, msg: "Ukuran file maksimal 20 MB." });
+      }
+      const result = await upsertSpalRevision(pool, {
+        agreementId: id,
+        filename: file.filename,
+        data: buffer,
+        uploadedBy: req.session.username,
+      });
       return reply.send(result);
     }
   );

@@ -541,7 +541,7 @@
         tr.remove();
         if (!tbody.querySelector('tr')) {
           var emptyRow = document.createElement('tr');
-          emptyRow.innerHTML = '<td colspan="15" class="text-center text-muted py-4">Belum ada data.</td>';
+          emptyRow.innerHTML = '<td colspan="16" class="text-center text-muted py-4">Belum ada data.</td>';
           tbody.appendChild(emptyRow);
         }
       } catch (err) {
@@ -549,6 +549,106 @@
         deleteBtn.disabled = false;
       }
     });
+
+
+    // Revisi SPAL: upload / reupload a PDF or DOCX per row, preview + download.
+    (function () {
+      var modal = null;
+      var docxLibsPromise = null;
+      function loadScript(src) {
+        return new Promise(function (resolve, reject) {
+          var el = document.createElement('script');
+          el.src = src;
+          el.onload = resolve;
+          el.onerror = function () { reject(new Error(src)); };
+          document.head.appendChild(el);
+        });
+      }
+      function loadDocxPreview() {
+        if (window.docx && window.docx.renderAsync) return Promise.resolve();
+        if (!docxLibsPromise) {
+          docxLibsPromise = (window.JSZip ? Promise.resolve() : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'))
+            .then(function () { return loadScript('https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js'); })
+            .catch(function (err) { docxLibsPromise = null; throw err; });
+        }
+        return docxLibsPromise;
+      }
+
+      document.addEventListener('click', async function (e) {
+        var uploadBtn = e.target.closest('.spal-revisi-upload');
+        if (uploadBtn) {
+          uploadBtn.closest('.spal-revisi-cell').querySelector('.spal-revisi-input').click();
+          return;
+        }
+        var previewBtn = e.target.closest('.spal-revisi-preview');
+        if (!previewBtn) return;
+        var cell = previewBtn.closest('.spal-revisi-cell');
+        var name = cell.querySelector('.spal-revisi-name').textContent;
+        var url = '/spal?download=revisi&id=' + cell.dataset.id;
+        var frame = document.getElementById('spalRevisiFrame');
+        var docxBox = document.getElementById('spalRevisiDocx');
+        document.getElementById('spalRevisiModalTitle').textContent = name || 'Revisi SPAL';
+        frame.style.display = 'none';
+        docxBox.style.display = 'none';
+        frame.src = 'about:blank';
+        if (!modal) modal = new bootstrap.Modal(document.getElementById('spalRevisiModal'));
+        modal.show();
+        if (/\.pdf$/i.test(name)) {
+          frame.style.display = '';
+          frame.src = url + '&inline=1';
+          return;
+        }
+        docxBox.style.display = '';
+        docxBox.textContent = 'Memuat...';
+        try {
+          await loadDocxPreview();
+          var buf = await (await fetch(url)).arrayBuffer();
+          docxBox.textContent = '';
+          await window.docx.renderAsync(buf, docxBox, null, { inWrapper: true, ignoreWidth: false });
+        } catch (err) {
+          docxBox.textContent = 'Preview DOCX gagal. Gunakan tombol Download.';
+        }
+      });
+
+      document.addEventListener('hidden.bs.modal', function (e) {
+        if (e.target.id !== 'spalRevisiModal') return;
+        document.getElementById('spalRevisiFrame').src = 'about:blank';
+        document.getElementById('spalRevisiDocx').innerHTML = '';
+      });
+
+      document.addEventListener('change', async function (e) {
+        if (!e.target.classList || !e.target.classList.contains('spal-revisi-input')) return;
+        var input = e.target;
+        var file = input.files[0];
+        if (!file) return;
+        var cell = input.closest('.spal-revisi-cell');
+        if (!/\.(pdf|docx)$/i.test(file.name)) {
+          alert('File wajib berformat PDF atau DOCX.');
+          input.value = '';
+          return;
+        }
+        var btns = cell.querySelectorAll('button');
+        btns.forEach(function (b) { b.disabled = true; });
+        try {
+          var fd = new FormData();
+          fd.append('file', file);
+          var res = await fetch('/spal/' + cell.dataset.id + '/revisi', { method: 'POST', body: fd });
+          var data = await res.json();
+          if (!res.ok || !data.ok) {
+            alert(data.msg || 'Gagal mengunggah revisi.');
+            return;
+          }
+          cell.querySelector('.spal-revisi-name').textContent = data.filename;
+          cell.querySelector('.spal-revisi-empty').style.display = 'none';
+          cell.querySelector('.spal-revisi-actions').style.display = '';
+        } catch (err) {
+          alert('Terjadi kesalahan jaringan.');
+        } finally {
+          btns.forEach(function (b) { b.disabled = false; });
+          input.value = '';
+        }
+      });
+    })();
 
     function collectSpalRowPatch(tr) {
       var patch = {};
@@ -751,6 +851,21 @@
 
   <div id="spalAlertBox" class="alert d-none" role="alert"></div>
 
+  <div class="modal fade" id="spalRevisiModal" tabindex="-1" aria-labelledby="spalRevisiModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-content" style="height:100vh;">
+        <div class="modal-header">
+          <h5 class="modal-title" id="spalRevisiModalTitle">Revisi SPAL</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0" style="overflow:auto;">
+          <iframe id="spalRevisiFrame" src="" style="width:100%; height:100%; border:0; display:none;"></iframe>
+          <div id="spalRevisiDocx" class="bg-light" style="display:none; min-height:100%;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="card shadow-sm">
     <div class="card-body p-0">
       <div class="table-responsive">
@@ -772,11 +887,12 @@
             <th class="py-3 px-4">Nama Penandatangan</th>
             <th class="py-3 px-4">Jabatan</th>
             <th class="py-3 px-4">Aksi</th>
+            <th class="py-3 px-4">Revisi SPAL</th>
           </tr>
         </thead>
         <tbody id="spalRowsBody">
           <% if (rows.length === 0) { %>
-            <tr><td colspan="15" class="text-center text-muted py-4">Belum ada data.</td></tr>
+            <tr><td colspan="16" class="text-center text-muted py-4">Belum ada data.</td></tr>
           <% } else { rows.forEach(function (row) { %>
             <tr data-id="<%= row.id %>">
               <td class="px-4 spal-nomor-cell"><%= row.nomor %></td>
@@ -877,6 +993,21 @@
                   <button type="button" class="btn btn-sm btn-outline-success spal-update-btn">Update</button>
                   <a class="btn btn-sm btn-outline-primary" href="/spal?download=agreement&id=<%= row.id %>">Unduh</a>
                   <button type="button" class="btn btn-sm btn-outline-danger spalDeleteBtn" data-id="<%= row.id %>">Hapus</button>
+                </div>
+              </td>
+              <% var rev = revisions.get(row.id); %>
+              <td class="px-4 spal-revisi-cell" data-id="<%= row.id %>">
+                <input type="file" class="d-none spal-revisi-input" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                <div class="spal-revisi-empty" <%- rev ? 'style="display:none"' : '' %>>
+                  <button type="button" class="btn btn-sm btn-outline-secondary spal-revisi-upload">Upload</button>
+                </div>
+                <div class="spal-revisi-actions" <%- rev ? '' : 'style="display:none"' %>>
+                  <div class="small text-muted mb-1 spal-revisi-name" style="max-width:220px; overflow:hidden; text-overflow:ellipsis;"><%= rev ? rev.filename : '' %></div>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary spal-revisi-preview">Preview</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning spal-revisi-upload">Reupload</button>
+                    <a class="btn btn-sm btn-outline-secondary spal-revisi-download" href="/spal?download=revisi&id=<%= row.id %>">Download</a>
+                  </div>
                 </div>
               </td>
             </tr>

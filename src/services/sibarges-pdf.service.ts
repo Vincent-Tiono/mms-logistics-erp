@@ -126,11 +126,12 @@ export function buildSibargesPdfFilename(row: SibargesPdfRow): string {
   let n = (segments[segments.length - 1] ?? "").trim();
   if (n === "") n = String(row.id ?? "");
 
+  const siType = (row.si_type ?? "").trim();
   const tugboat = (row.tugboat ?? "").trim();
   const barge = (row.barge ?? "").trim();
   const mothervessel = (row.mothervessel ?? "").trim();
 
-  let name = `${n}. SI ${tugboat} ${barge} - ${mothervessel}`;
+  let name = `${n}. ${siType} - SI ${tugboat} ${barge} - ${mothervessel}`;
   name = name.replace(/[\\/:*?"<>|]+/g, "_");
   name = name.replace(/\s+/g, " ");
 
@@ -330,7 +331,7 @@ export function renderSibargesPdf(row: SibargesPdfRow): Promise<Buffer> {
     doc.fontSize(9);
     doc.text("Please use appropriately.", marginLeft, doc.y, { width: rightEdge - marginLeft });
 
-    doc.moveDown(4);
+    doc.moveDown(6);
     doc.text("Yours Faithfully,", marginLeft, doc.y, { width: rightEdge - marginLeft });
     doc.text("Admin", marginLeft, doc.y, { width: rightEdge - marginLeft });
 

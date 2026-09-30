@@ -18,6 +18,7 @@ import {
   ensureShipperLaytimeColumn,
   ensureSibargesTradingTable,
   ensureSpalTable,
+  ensureSpalRevisionsTable,
   ensureSpalVendorContractsTable,
   ensureTradingTable,
   ensureVendorTable,
@@ -102,6 +103,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await ensureJisdorTable(dbPool("databarging"));
   await ensureKursTengahTable(dbPool("databarging"));
   await ensureSpalTable(dbPool("databarging"));
+  await ensureSpalRevisionsTable(dbPool("databarging"));
   await ensureSpalVendorContractsTable(dbPool("databarging"));
   await ensureKontrakVendorContractsTable(dbPool("databarging"));
   await ensureKontrakCustomerContractsTable(dbPool("databarging"));
