@@ -82,10 +82,7 @@ export async function sibargesRoutes(app: FastifyInstance) {
         const buffer = await renderSibargesPdf(row);
         return reply
           .type("application/pdf")
-          .header(
-            "Content-Disposition",
-            `attachment; filename="${buildSibargesPdfFilename(row)}"`
-          )
+          .header("Content-Disposition", contentDispositionAttachment(buildSibargesPdfFilename(row)))
           .send(buffer);
       }
 
