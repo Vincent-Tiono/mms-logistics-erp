@@ -64,6 +64,8 @@ interface SpalQuerystring {
   customer?: string;
   page?: string;
   per_page?: string;
+  mhu_page?: string;
+  mhu_per_page?: string;
   download?: string;
   id?: string;
   mode?: string;
@@ -238,6 +240,8 @@ export async function spalRoutes(app: FastifyInstance) {
       const customer = req.query.customer ?? "";
       const page = Math.max(1, Number.parseInt(req.query.page ?? "1", 10) || 1);
       const perPage = Number.parseInt(req.query.per_page ?? "", 10);
+      const mhuPage = Math.max(1, Number.parseInt(req.query.mhu_page ?? "1", 10) || 1);
+      const mhuPerPage = Number.parseInt(req.query.mhu_per_page ?? "", 10);
       const [
         result,
         mhuResult,
@@ -260,8 +264,8 @@ export async function spalRoutes(app: FastifyInstance) {
             sampai: sampai || undefined,
             customer: customer || undefined,
             mhu: "only",
-            page: 1,
-            perPage: 100,
+            page: mhuPage,
+            perPage: Number.isFinite(mhuPerPage) ? mhuPerPage : undefined,
           }),
           listShippers(pool, ""),
           listBarges(pool, "", undefined, undefined),
@@ -277,7 +281,25 @@ export async function spalRoutes(app: FastifyInstance) {
         [...result.pageData, ...mhuResult.pageData].map((r) => r.id)
       );
       const pageUrl = (p: number) =>
-        buildQueryString({ dari, sampai, customer, page: String(p), per_page: String(result.perPage) });
+        buildQueryString({
+          dari,
+          sampai,
+          customer,
+          page: String(p),
+          per_page: String(result.perPage),
+          mhu_page: String(mhuResult.page),
+          mhu_per_page: String(mhuResult.perPage),
+        });
+      const mhuPageUrl = (p: number) =>
+        buildQueryString({
+          dari,
+          sampai,
+          customer,
+          page: String(result.page),
+          per_page: String(result.perPage),
+          mhu_page: String(p),
+          mhu_per_page: String(mhuResult.perPage),
+        }) + "#spalMhuCard";
 
       const prefillOperator =
         req.query.operator === "SJN" || req.query.operator === "SNP"
@@ -307,6 +329,11 @@ export async function spalRoutes(app: FastifyInstance) {
         perPage: result.perPage,
         pageSizes: SPAL_PAGE_SIZES,
         pageUrl,
+        mhuPage: mhuResult.page,
+        mhuTotalPages: mhuResult.totalPages,
+        mhuTotalRows: mhuResult.totalRows,
+        mhuPerPage: mhuResult.perPage,
+        mhuPageUrl,
         formatRupiahAmount,
         shipperRows,
         jettyRows,
@@ -393,7 +420,7 @@ export async function spalRoutes(app: FastifyInstance) {
         const [listResult, mhuListResult, shipperRows, bargesRows, jettyRows, vendorRows, vendorContracts] =
           await Promise.all([
             listSpalAgreements(pool, { mhu: "exclude" }),
-            listSpalAgreements(pool, { mhu: "only", page: 1, perPage: 100 }),
+            listSpalAgreements(pool, { mhu: "only" }),
             listShippers(pool, ""),
             listBarges(pool, "", undefined, undefined),
             listJetties(pool, ""),
@@ -423,6 +450,13 @@ export async function spalRoutes(app: FastifyInstance) {
           pageSizes: SPAL_PAGE_SIZES,
           pageUrl: (p: number) =>
             buildQueryString({ page: String(p), per_page: String(listResult.perPage) }),
+          mhuPage: mhuListResult.page,
+          mhuTotalPages: mhuListResult.totalPages,
+          mhuTotalRows: mhuListResult.totalRows,
+          mhuPerPage: mhuListResult.perPage,
+          mhuPageUrl: (p: number) =>
+            buildQueryString({ mhu_page: String(p), mhu_per_page: String(mhuListResult.perPage) }) +
+            "#spalMhuCard",
           formatRupiahAmount,
           shipperRows,
           jettyRows,

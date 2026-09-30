@@ -1114,7 +1114,7 @@
       const rowTo = Math.min(page * perPage, totalRows);
     %>
       <div class="card-footer d-flex justify-content-between align-items-center bg-white flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 text-nowrap">
           <span class="text-muted small">Show</span>
           <select id="spalPageSizeSelect" class="form-select form-select-sm" style="width:auto;">
             <% pageSizes.forEach(function (size) { %>
@@ -1313,12 +1313,51 @@
                 </div>
               </td>
             </tr>
-            </tr>
           <% }); } %>
         </tbody>
       </table>
       </div>
     </div>
+    <% if (mhuTotalRows > 0) {
+      const mhuWindowSize = 5;
+      let mhuStart = Math.max(1, mhuPage - Math.floor(mhuWindowSize / 2));
+      let mhuEnd = Math.min(mhuTotalPages, mhuStart + mhuWindowSize - 1);
+      mhuStart = Math.max(1, mhuEnd - mhuWindowSize + 1);
+      const mhuFrom = (mhuPage - 1) * mhuPerPage + 1;
+      const mhuTo = Math.min(mhuPage * mhuPerPage, mhuTotalRows);
+    %>
+      <div class="card-footer d-flex justify-content-between align-items-center bg-white flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 text-nowrap">
+          <span class="text-muted small">Show</span>
+          <select id="spalMhuPageSizeSelect" class="form-select form-select-sm" style="width:auto;">
+            <% pageSizes.forEach(function (size) { %>
+              <option value="<%= size %>" <%= size === mhuPerPage ? 'selected' : '' %>><%= size %></option>
+            <% }) %>
+          </select>
+          <span class="text-muted small">entries ( Showing <%= mhuFrom %> to <%= mhuTo %> of <%= mhuTotalRows %> entries )</span>
+        </div>
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            <li class="page-item<%= mhuPage <= 1 ? ' disabled' : '' %>"><a class="page-link" href="<%= mhuPageUrl(1) %>">&laquo;</a></li>
+            <li class="page-item<%= mhuPage <= 1 ? ' disabled' : '' %>"><a class="page-link" href="<%= mhuPageUrl(mhuPage - 1) %>">&lsaquo;</a></li>
+            <% for (let p = mhuStart; p <= mhuEnd; p++) { %>
+              <li class="page-item<%= p === mhuPage ? ' active' : '' %>"><a class="page-link" href="<%= mhuPageUrl(p) %>"><%= p %></a></li>
+            <% } %>
+            <li class="page-item<%= mhuPage >= mhuTotalPages ? ' disabled' : '' %>"><a class="page-link" href="<%= mhuPageUrl(mhuPage + 1) %>">&rsaquo;</a></li>
+            <li class="page-item<%= mhuPage >= mhuTotalPages ? ' disabled' : '' %>"><a class="page-link" href="<%= mhuPageUrl(mhuTotalPages) %>">&raquo;</a></li>
+          </ul>
+        </nav>
+      </div>
+    <% } %>
+    <script>
+      document.getElementById('spalMhuPageSizeSelect')?.addEventListener('change', function () {
+        var url = new URL(window.location.href);
+        url.searchParams.set('mhu_per_page', this.value);
+        url.searchParams.set('mhu_page', '1');
+        url.hash = 'spalMhuCard';
+        window.location.href = url.toString();
+      });
+    </script>
   </div>
   </div>
 </div>
