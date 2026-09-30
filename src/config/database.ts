@@ -638,8 +638,34 @@ export async function ensureSibargesTradingTable(
       quantity DECIMAL(15,2) NOT NULL DEFAULT 0,
       term_of_delivery VARCHAR(10) DEFAULT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  // The table originally shipped without an explicit COLLATE, so on some
+  // MySQL configs it was created as utf8mb4_general_ci instead of matching
+  // the database's utf8mb4_unicode_ci default. That mismatch breaks the
+  // shipper/jetty JOINs in the PDF export query with
+  // ER_CANT_AGGREGATE_2COLLATIONS, so self-heal it here.
+  const [dbRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT DATABASE() AS db_name"
+  );
+  const database = String(dbRows[0]?.db_name ?? "");
+  if (database) {
+    const [columns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ?
+         AND TABLE_NAME = 'sibarges_trading'
+         AND COLLATION_NAME = 'utf8mb4_general_ci'
+       LIMIT 1`,
+      [database]
+    );
+    if (columns.length > 0) {
+      await pool.query(
+        "ALTER TABLE sibarges_trading CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+      );
+    }
+  }
 }
 
 /**
