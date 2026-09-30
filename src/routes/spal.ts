@@ -390,9 +390,10 @@ export async function spalRoutes(app: FastifyInstance) {
         if (wantsJson) {
           return reply.code(400).send({ ok: false, error: result.error });
         }
-        const [listResult, shipperRows, bargesRows, jettyRows, vendorRows, vendorContracts] =
+        const [listResult, mhuListResult, shipperRows, bargesRows, jettyRows, vendorRows, vendorContracts] =
           await Promise.all([
-            listSpalAgreements(pool, {}),
+            listSpalAgreements(pool, { mhu: "exclude" }),
+            listSpalAgreements(pool, { mhu: "only", page: 1, perPage: 100 }),
             listShippers(pool, ""),
             listBarges(pool, "", undefined, undefined),
             listJetties(pool, ""),
@@ -410,9 +411,10 @@ export async function spalRoutes(app: FastifyInstance) {
           sampaiInput: "",
           customerInput: "",
           rows: listResult.pageData,
+          mhuRows: mhuListResult.pageData,
           revisions: await listSpalRevisionMeta(
             pool,
-            listResult.pageData.map((r) => r.id)
+            [...listResult.pageData, ...mhuListResult.pageData].map((r) => r.id)
           ),
           page: listResult.page,
           totalPages: listResult.totalPages,
