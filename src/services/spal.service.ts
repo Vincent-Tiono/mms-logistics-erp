@@ -16,6 +16,15 @@ const TEMPLATE_PATHS: Record<SpalOperator, string> = {
   SJN: path.join(__dirname, "../../templates/spal-sjn-template.docx"),
   SNP: path.join(__dirname, "../../templates/spal-snp-template.docx"),
 };
+const MHU_TEMPLATE_PATHS: Record<SpalOperator, string> = {
+  SJN: path.join(__dirname, "../../templates/mhu-spal-sjn-template.docx"),
+  SNP: path.join(__dirname, "../../templates/mhu-spal-snp-template.docx"),
+};
+
+export const ASURANSI_KAPAL_OPTIONS = ["Pemilik Kapal", "Operator"] as const;
+export const ASURANSI_CARGO_OPTIONS = ["Penyewa Ruang Kapal", "Shipper"] as const;
+
+export const MHU_KODE_CUSTOMER = "MHU";
 
 export const DEFAULT_DENDA_DEMURRAGE = 35_000_000;
 
@@ -48,12 +57,19 @@ export interface SpalAgreementInput {
   dendaDemurrage: number;
   namaPenandatangan: string;
   jabatan: string;
+  namaBank: string;
+  pemilikRekening: string;
+  nomorRekening: string;
+  asuransiKapal: string;
+  asuransiCargo: string;
+  keagenanKapal: string;
   kapal: SpalKapalPair[];
   createdBy?: string;
 }
 
-/** kodeCustomer only feeds nomor generation — it isn't a stored column, so
- * it's kept off SpalAgreementInput (which SpalAgreement extends). */
+/** kodeCustomer feeds nomor generation (and is stored on the row so MHU
+ * agreements can be split out) — kept off SpalAgreementInput, which
+ * SpalAgreement extends. */
 export interface SpalCreateInput extends SpalAgreementInput {
   kodeCustomer: string;
 }
@@ -61,6 +77,7 @@ export interface SpalCreateInput extends SpalAgreementInput {
 export interface SpalAgreement extends SpalAgreementInput {
   id: number;
   nomor: string;
+  kodeCustomer: string;
   tanggal: string;
   createdAt: string;
 }
@@ -73,46 +90,96 @@ function required(value: string, label: string): string | null {
   return value.trim() ? null : `${label} wajib diisi.`;
 }
 
-function validateAgreementFields(input: SpalAgreementInput): string | null {
-  const digabungYa = input.kesediaanKapalDigabung === "ya";
+function digabungError(input: SpalAgreementInput): string | null {
+  return ["ya", "tidak"].includes(input.kesediaanKapalDigabung)
+    ? null
+    : "Kesediaan Kapal Digabung wajib dipilih.";
+}
+
+/** Shared (digabung = "ya") Kesediaan Kapal window. */
+function kesediaanWindowError(input: SpalAgreementInput): string | null {
+  if (input.kesediaanKapalDigabung !== "ya") return null;
   return (
-    required(input.namaPt, "Nama PT Customer") ??
-    required(input.alamat, "Alamat") ??
-    required(input.jettyMuat, "Pelabuhan Muat") ??
-    required(input.jettyBongkar, "Pelabuhan Bongkar") ??
-    (!digabungYa
+    required(input.kesediaanKapalMulai, "Kesediaan Kapal (Mulai)") ??
+    required(input.kesediaanKapalSelesai, "Kesediaan Kapal (Selesai)") ??
+    (!input.kesediaanKapalMulai ||
+    !input.kesediaanKapalSelesai ||
+    input.kesediaanKapalMulai <= input.kesediaanKapalSelesai
       ? null
-      : required(input.kesediaanKapalMulai, "Kesediaan Kapal (Mulai)") ??
-        required(input.kesediaanKapalSelesai, "Kesediaan Kapal (Selesai)") ??
-        (!input.kesediaanKapalMulai ||
-        !input.kesediaanKapalSelesai ||
-        input.kesediaanKapalMulai <= input.kesediaanKapalSelesai
-          ? null
-          : "Kesediaan Kapal: tanggal mulai harus sebelum atau sama dengan tanggal selesai.")) ??
-    required(input.posisiKapal, "Posisi Kapal Saat Ini") ??
-    required(input.totalHariMuatBongkar, "Total Hari Muat / Bongkar") ??
-    (["ya", "tidak"].includes(input.kesediaanKapalDigabung)
-      ? null
-      : "Kesediaan Kapal Digabung wajib dipilih.") ??
-    required(input.namaPenandatangan, "Nama Penandatangan") ??
-    required(input.jabatan, "Jabatan") ??
-    (input.uangTambang > 0 ? null : "Uang Tambang harus lebih dari 0.") ??
-    (input.operator !== "SNP" || input.deadfreight > 0
-      ? null
-      : "Deadfreight harus lebih dari 0.") ??
-    (input.kapal.length > 0 &&
+      : "Kesediaan Kapal: tanggal mulai harus sebelum atau sama dengan tanggal selesai.")
+  );
+}
+
+function kapalError(input: SpalAgreementInput): string | null {
+  return input.kapal.length > 0 &&
     input.kapal.every((k) => k.tugboat.trim() && k.barge.trim())
-      ? null
-      : "Kapal (Tugboat/Barge) wajib dipilih, minimal 1 pasang.") ??
-    (digabungYa ||
+    ? null
+    : "Kapal (Tugboat/Barge) wajib dipilih, minimal 1 pasang.";
+}
+
+/** Per-kapal Kesediaan window (digabung = "tidak"). */
+function kapalKesediaanError(input: SpalAgreementInput): string | null {
+  return input.kesediaanKapalDigabung === "ya" ||
     input.kapal.every(
       (k) =>
         (k.mulai ?? "").trim() !== "" &&
         (k.selesai ?? "").trim() !== "" &&
         (k.mulai ?? "") <= (k.selesai ?? "")
     )
+    ? null
+    : "Kesediaan Kapal Untuk Dimuat (Mulai/Selesai) wajib diisi untuk setiap kapal, dan tanggal mulai harus sebelum atau sama dengan tanggal selesai.";
+}
+
+function validateAgreementFields(
+  input: SpalAgreementInput,
+  kodeCustomer: string
+): string | null {
+  // MHU has its own template whose remaining input cells aren't defined yet —
+  // only the fields it already fills are required.
+  if (kodeCustomer === MHU_KODE_CUSTOMER) {
+    return (
+      required(input.namaPt, "Nama PT Customer") ??
+      required(input.alamat, "Alamat") ??
+      required(input.posisiKapal, "Posisi Kapal Saat Ini") ??
+      required(input.jettyMuat, "Pelabuhan Muat") ??
+      required(input.jettyBongkar, "Pelabuhan Bongkar") ??
+      required(input.namaBank, "Nama Bank") ??
+      required(input.pemilikRekening, "Pemilik Rekening") ??
+      required(input.nomorRekening, "Nomor Rekening") ??
+      ((ASURANSI_KAPAL_OPTIONS as readonly string[]).includes(input.asuransiKapal)
+        ? null
+        : "Asuransi Kapal / Tongkang wajib Pemilik Kapal atau Operator.") ??
+      ((ASURANSI_CARGO_OPTIONS as readonly string[]).includes(input.asuransiCargo)
+        ? null
+        : "Asuransi Barang (Cargo) wajib Penyewa Ruang Kapal atau Shipper.") ??
+      ((ASURANSI_KAPAL_OPTIONS as readonly string[]).includes(input.keagenanKapal)
+        ? null
+        : "Keagenan Kapal / Tongkang wajib Pemilik Kapal atau Operator.") ??
+      (input.uangTambang > 0 ? null : "Uang Tambang harus lebih dari 0.") ??
+      (input.deadfreight > 0 ? null : "Deadfreight harus lebih dari 0.") ??
+      digabungError(input) ??
+      kesediaanWindowError(input) ??
+      kapalError(input) ??
+      kapalKesediaanError(input)
+    );
+  }
+  return (
+    required(input.namaPt, "Nama PT Customer") ??
+    required(input.alamat, "Alamat") ??
+    required(input.jettyMuat, "Pelabuhan Muat") ??
+    required(input.jettyBongkar, "Pelabuhan Bongkar") ??
+    kesediaanWindowError(input) ??
+    required(input.posisiKapal, "Posisi Kapal Saat Ini") ??
+    required(input.totalHariMuatBongkar, "Total Hari Muat / Bongkar") ??
+    digabungError(input) ??
+    required(input.namaPenandatangan, "Nama Penandatangan") ??
+    required(input.jabatan, "Jabatan") ??
+    (input.uangTambang > 0 ? null : "Uang Tambang harus lebih dari 0.") ??
+    (input.operator !== "SNP" || input.deadfreight > 0
       ? null
-      : "Kesediaan Kapal Untuk Dimuat (Mulai/Selesai) wajib diisi untuk setiap kapal, dan tanggal mulai harus sebelum atau sama dengan tanggal selesai.")
+      : "Deadfreight harus lebih dari 0.") ??
+    kapalError(input) ??
+    kapalKesediaanError(input)
   );
 }
 
@@ -122,11 +189,11 @@ function validate(input: SpalCreateInput): string | null {
       ? null
       : "Operator wajib SJN atau SNP.") ??
     required(input.kodeCustomer, "Customer") ??
-    validateAgreementFields(input)
+    validateAgreementFields(input, input.kodeCustomer)
   );
 }
 
-/** "001/{operator}-{kodeCustomer}/{romanMonth}/{year}" — seq restarts at 001
+/** "001/{kodeCustomer}-{operator}/{romanMonth}/{year}" — seq restarts at 001
  * per operator+customer+month+year combo, continuing from however many OTHER
  * rows already share that exact base (e.g. "MHU-SNP/VIII/2026"). Excluding
  * `excludeId` makes this idempotent: recomputing on every save (even when
@@ -141,7 +208,7 @@ async function nextSpalNomor(
 ): Promise<string> {
   const month = Number(tanggal.slice(5, 7));
   const year = tanggal.slice(0, 4);
-  const base = `${operator}-${kodeCustomer}/${romanMonth(month)}/${year}`;
+  const base = `${kodeCustomer}-${operator}/${romanMonth(month)}/${year}`;
   const [rows] = await pool.query<RowDataPacket[]>(
     excludeId
       ? "SELECT COUNT(*) AS c FROM spal_agreements WHERE nomor LIKE ? AND id != ?"
@@ -174,26 +241,35 @@ export async function createSpalAgreement(
     try {
       const [result] = await pool.query(
         `INSERT INTO spal_agreements
-          (operator, nomor, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, kesediaan_kapal_digabung, denda_demurrage, nama_penandatangan, jabatan, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (operator, nomor, kode_customer, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, kesediaan_kapal_digabung, denda_demurrage, nama_penandatangan, jabatan, nama_bank, pemilik_rekening, nomor_rekening, asuransi_kapal, asuransi_cargo, keagenan_kapal, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.operator,
           nomor,
+          input.kodeCustomer,
           tanggal,
           input.namaPt,
           input.alamat,
           input.uangTambang,
-          input.operator === "SNP" ? input.deadfreight : null,
+          input.operator === "SNP" || input.kodeCustomer === MHU_KODE_CUSTOMER
+            ? input.deadfreight
+            : null,
           input.jettyMuat,
           input.jettyBongkar,
           input.kesediaanKapalMulai || null,
           input.kesediaanKapalSelesai || null,
           input.posisiKapal,
           input.totalHariMuatBongkar,
-          input.kesediaanKapalDigabung,
+          input.kesediaanKapalDigabung || "tidak",
           input.dendaDemurrage,
           input.namaPenandatangan,
           input.jabatan,
+          input.namaBank ?? "",
+          input.pemilikRekening ?? "",
+          input.nomorRekening ?? "",
+          input.asuransiKapal ?? "",
+          input.asuransiCargo ?? "",
+          input.keagenanKapal ?? "",
           input.createdBy ?? null,
         ]
       );
@@ -241,6 +317,7 @@ function rowToAgreement(row: RowDataPacket, kapal: SpalKapalPair[]): SpalAgreeme
     id: Number(row.id),
     operator: String(row.operator),
     nomor: String(row.nomor),
+    kodeCustomer: String(row.kode_customer ?? ""),
     tanggal: toIsoDateOnly(row.tanggal),
     namaPt: String(row.nama_pt),
     alamat: String(row.alamat),
@@ -256,6 +333,12 @@ function rowToAgreement(row: RowDataPacket, kapal: SpalKapalPair[]): SpalAgreeme
     dendaDemurrage: Number(row.denda_demurrage),
     namaPenandatangan: String(row.nama_penandatangan),
     jabatan: String(row.jabatan),
+    namaBank: String(row.nama_bank ?? ""),
+    pemilikRekening: String(row.pemilik_rekening ?? ""),
+    nomorRekening: String(row.nomor_rekening ?? ""),
+    asuransiKapal: String(row.asuransi_kapal ?? ""),
+    asuransiCargo: String(row.asuransi_cargo ?? ""),
+    keagenanKapal: String(row.keagenan_kapal ?? ""),
     kapal,
     createdBy: row.created_by ? String(row.created_by) : undefined,
     createdAt: String(row.created_at),
@@ -292,6 +375,8 @@ export interface SpalListFilters {
   dari?: string;
   sampai?: string;
   customer?: string;
+  /** "only" = MHU rows only, "exclude" = everything but MHU. */
+  mhu?: "only" | "exclude";
   page?: number;
   perPage?: number;
 }
@@ -317,6 +402,13 @@ export async function listSpalAgreements(
   if (filters.customer) {
     conditions.push("nama_pt LIKE ?");
     params.push(`%${filters.customer}%`);
+  }
+  if (filters.mhu === "only") {
+    conditions.push("kode_customer = ?");
+    params.push(MHU_KODE_CUSTOMER);
+  } else if (filters.mhu === "exclude") {
+    conditions.push("kode_customer <> ?");
+    params.push(MHU_KODE_CUSTOMER);
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
@@ -372,6 +464,12 @@ export interface SpalUpdateInput {
   dendaDemurrage?: number;
   namaPenandatangan?: string;
   jabatan?: string;
+  namaBank?: string;
+  pemilikRekening?: string;
+  nomorRekening?: string;
+  asuransiKapal?: string;
+  asuransiCargo?: string;
+  keagenanKapal?: string;
   kapal?: SpalKapalPair[];
 }
 
@@ -407,10 +505,17 @@ export async function updateSpalAgreement(
     dendaDemurrage: input.dendaDemurrage ?? existing.dendaDemurrage,
     namaPenandatangan: input.namaPenandatangan ?? existing.namaPenandatangan,
     jabatan: input.jabatan ?? existing.jabatan,
+    namaBank: input.namaBank ?? existing.namaBank,
+    pemilikRekening: input.pemilikRekening ?? existing.pemilikRekening,
+    nomorRekening: input.nomorRekening ?? existing.nomorRekening,
+    asuransiKapal: input.asuransiKapal ?? existing.asuransiKapal,
+    asuransiCargo: input.asuransiCargo ?? existing.asuransiCargo,
+    keagenanKapal: input.keagenanKapal ?? existing.keagenanKapal,
     kapal: input.kapal ?? existing.kapal,
   };
 
-  const error = validateAgreementFields(merged);
+  const kodeCustomer = input.kodeCustomer || existing.kodeCustomer;
+  const error = validateAgreementFields(merged, kodeCustomer);
   if (error) return { ok: false, error };
 
   const nomor =
@@ -426,27 +531,37 @@ export async function updateSpalAgreement(
 
   await pool.query(
     `UPDATE spal_agreements SET
-       operator = ?, nomor = ?, nama_pt = ?, alamat = ?, uang_tambang = ?, deadfreight = ?, jetty_muat = ?, jetty_bongkar = ?,
+       operator = ?, nomor = ?, kode_customer = ?, nama_pt = ?, alamat = ?, uang_tambang = ?, deadfreight = ?, jetty_muat = ?, jetty_bongkar = ?,
        kesediaan_kapal_mulai = ?, kesediaan_kapal_selesai = ?, posisi_kapal = ?,
-       total_hari_muat_bongkar = ?, kesediaan_kapal_digabung = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?
+       total_hari_muat_bongkar = ?, kesediaan_kapal_digabung = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?,
+       nama_bank = ?, pemilik_rekening = ?, nomor_rekening = ?, asuransi_kapal = ?, asuransi_cargo = ?, keagenan_kapal = ?
      WHERE id = ?`,
     [
       merged.operator,
       nomor,
+      kodeCustomer,
       merged.namaPt,
       merged.alamat,
       merged.uangTambang,
-      merged.operator === "SNP" ? merged.deadfreight : null,
+      merged.operator === "SNP" || kodeCustomer === MHU_KODE_CUSTOMER
+        ? merged.deadfreight
+        : null,
       merged.jettyMuat,
       merged.jettyBongkar,
       merged.kesediaanKapalMulai || null,
       merged.kesediaanKapalSelesai || null,
       merged.posisiKapal,
       merged.totalHariMuatBongkar,
-      merged.kesediaanKapalDigabung,
+      merged.kesediaanKapalDigabung || "tidak",
       merged.dendaDemurrage,
       merged.namaPenandatangan,
       merged.jabatan,
+      merged.namaBank,
+      merged.pemilikRekening,
+      merged.nomorRekening,
+      merged.asuransiKapal,
+      merged.asuransiCargo,
+      merged.keagenanKapal,
       id,
     ]
   );
@@ -584,26 +699,406 @@ function injectKesediaanKapalRuns(
   return documentXml.replace(match[0], runs);
 }
 
+const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const BULAN_NAMA_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+/** Fills the MHU templates' "pada hari ini, [**], tanggal [**], bulan [**],
+ * tahun [**], ([**]-[**]-[**])" sentence with today's date (Asia/Jakarta —
+ * the server clock is UTC, which lags a day for early-morning signings).
+ * The template splits every bracket and its red "**" into separate runs, so
+ * the seven placeholders after "dibuat dan ditandatangani pada hari ini" are
+ * replaced in order (hari, tanggal, bulan, tahun, DD, MM, YYYY), dropping the
+ * brackets and the red highlight, and bolding the inserted values. The nomor placeholder earlier in the
+ * paragraph is left untouched. */
+/** Fills the MHU templates' two "No. [**]" placeholders (the centered title
+ * and the opening sentence) with the agreement nomor — same run-splitting
+ * approach as injectMhuTanggalRuns: the first red "**" run in each paragraph
+ * becomes a bold nomor run and the surrounding brackets are dropped. */
+function injectMhuNomorRuns(documentXml: string, nomor: string): string {
+  const paragraphs = /<w:p [^>]*>(?:(?!<\/w:p>)[\s\S])*?No\. \[(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g;
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/;
+  return documentXml.replace(paragraphs, (paragraph) => {
+    let filled = false;
+    let out = paragraph.replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) => {
+        filled = true;
+        const bold = /<w:b\/>/.test(before + after) ? "" : "<w:b/><w:bCs/>";
+        return `<w:r${attrs ?? ""}><w:rPr>${before}${bold}${after}</w:rPr><w:t xml:space="preserve">${escapeXml(nomor)}</w:t></w:r>`;
+      }
+    );
+    if (!filled) return paragraph;
+    out = out.replace(/No\. \[<\/w:t>/, 'No. </w:t>');
+    out = out.replace(/<w:t(?: [^>]*)?>\]/, '<w:t xml:space="preserve">');
+    // keep the space before "No." / after the nomor from being trimmed
+    return out.replace(/<w:t>([^<]*No\. )<\/w:t>/, '<w:t xml:space="preserve">$1</w:t>');
+  });
+}
+
+/** Fills the MHU templates' "TB [**]/ BG [**]" paragraph. One paragraph per
+ * tugboat/barge pair (the whole paragraph is cloned, so several pairs stack
+ * as separate lines); the values are bold, the brackets/red highlight are
+ * dropped, and a leading "TB."/"BG." on the stored name is stripped since
+ * the template already prints "TB"/"BG". */
+function injectMhuKapalRuns(documentXml: string, kapal: SpalKapalPair[]): string {
+  const paragraphPattern =
+    /<w:p [^>]*>(?:(?!<\/w:p>)[\s\S])*?<w:t>TB \[<\/w:t>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/;
+  const match = paragraphPattern.exec(documentXml);
+  if (!match || kapal.length === 0) return documentXml;
+
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/g;
+  const stripPrefix = (name: string, prefix: string) =>
+    name.replace(new RegExp(`^${prefix}\\.?\\s*`, "i"), "").trim();
+
+  const numbered = kapal.length > 1;
+  const paragraphs = kapal.map((pair, idx) => {
+    const values = [stripPrefix(pair.tugboat, "TB"), stripPrefix(pair.barge, "BG")];
+    let i = 0;
+    let out = match[0].replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) =>
+        `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(values[i++] ?? "")}</w:t></w:r>`
+    );
+    out = out
+      .replace(/<w:t>TB \[<\/w:t>/, `<w:t xml:space="preserve">${numbered ? `${idx + 1}. ` : ""}TB </w:t>`)
+      .replace(/<w:t>\]\/ BG \[<\/w:t>/, '<w:t xml:space="preserve"> / BG </w:t>')
+      .replace(/<w:t>\]<\/w:t>/, "<w:t></w:t>");
+    // clones must not share Word's per-paragraph ids
+    return out.replace(/ w14:(?:paraId|textId)="[^"]*"/g, "");
+  });
+
+  return documentXml.replace(match[0], paragraphs.join(""));
+}
+
+/** Fills the MHU templates' "[**]." line under "POSISI KAPAL DAN/ATAU
+ * TONGKANG SAAT INI" with a bold Posisi Kapal, dropping the brackets and red
+ * highlight (the trailing period stays). */
+function injectMhuPosisiRuns(documentXml: string, posisi: string): string {
+  const anchor = documentXml.indexOf("SAAT INI</w:t>");
+  if (anchor === -1) return documentXml;
+  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
+  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
+  let paragraph = documentXml.slice(headingEnd, valueEnd);
+
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/;
+  if (!starRun.test(paragraph)) return documentXml;
+  paragraph = paragraph
+    .replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) =>
+        `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(posisi)}</w:t></w:r>`
+    )
+    .replace("<w:t>[</w:t>", "<w:t></w:t>")
+    .replace("<w:t>]</w:t>", "<w:t></w:t>");
+
+  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
+}
+
+/** Fills the MHU templates' "LAYCAN / [**]." line with the Kesediaan Kapal
+ * window(s), bold, brackets/red dropped — one shared range when "Kesediaan
+ * Kapal Digabung?" is ya, otherwise one line per kapal (numbered when more
+ * than one), same rules as injectKesediaanKapalRuns. */
+function injectMhuLaycanRuns(documentXml: string, agreement: SpalAgreement): string {
+  const anchor = documentXml.indexOf(">LAYCAN</w:t>");
+  if (anchor === -1) return documentXml;
+  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
+  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
+  let paragraph = documentXml.slice(headingEnd, valueEnd);
+
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/;
+  if (!starRun.test(paragraph)) return documentXml;
+
+  const perKapal =
+    agreement.kesediaanKapalDigabung === "tidak" && agreement.kapal.length > 0;
+  const numbered = perKapal && agreement.kapal.length > 1;
+  const lines = perKapal
+    ? agreement.kapal.map(
+        (pair, i) =>
+          `${numbered ? `${i + 1}. ` : ""}${formatTanggalRangeID(pair.mulai ?? "", pair.selesai ?? "")}`
+      )
+    : [formatTanggalRangeID(agreement.kesediaanKapalMulai, agreement.kesediaanKapalSelesai)];
+
+  paragraph = paragraph
+    .replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) => {
+        const rPr = `<w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr>`;
+        return lines
+          .map((line) => `<w:r${attrs ?? ""}>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`)
+          .join(`<w:r>${rPr}<w:br/></w:r>`);
+      }
+    )
+    .replace("<w:t>[</w:t>", "<w:t></w:t>")
+    .replace("<w:t>].</w:t>", "<w:t>.</w:t>");
+
+  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
+}
+
+/** Fills the MHU templates' "Deadfreight [**] MT (±10%) ..." cell with the
+ * deadfreight tonnage, bold, brackets/red highlight dropped. */
+function injectMhuDeadfreightRuns(documentXml: string, deadfreight: number): string {
+  const anchor = documentXml.indexOf(">Deadfreight</w:t>");
+  if (anchor === -1) return documentXml;
+  const end = documentXml.indexOf("</w:p>", anchor);
+  let paragraph = documentXml.slice(anchor, end);
+
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/;
+  if (!starRun.test(paragraph)) return documentXml;
+  paragraph = paragraph
+    .replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) =>
+        `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(formatRupiahAmount(deadfreight))}</w:t></w:r>`
+    )
+    .replace('<w:t xml:space="preserve"> [</w:t>', '<w:t xml:space="preserve"> </w:t>')
+    .replace("<w:t>] MT (</w:t>", '<w:t xml:space="preserve"> MT (</w:t>');
+
+  return documentXml.slice(0, anchor) + paragraph + documentXml.slice(end);
+}
+
+/** Fills the MHU templates' "Rp[**],-/MT ([**] Rupiah per Metrik Ton)" line
+ * under UANG TAMBANG: first placeholder = the number, second = its Indonesian
+ * reading (the template already prints "Rupiah per Metrik Ton"). Bold, brackets
+ * and red highlight dropped. */
+function injectMhuUangTambangRuns(documentXml: string, uangTambang: number): string {
+  const anchor = documentXml.indexOf("<w:t>Rp[</w:t>");
+  if (anchor === -1) return documentXml;
+  const start = documentXml.lastIndexOf("<w:p ", anchor);
+  const end = documentXml.indexOf("</w:p>", anchor);
+  let paragraph = documentXml.slice(start, end);
+
+  const values = [formatRupiahAmount(uangTambang), terbilang(Math.round(uangTambang))];
+  let i = 0;
+  paragraph = paragraph.replace(
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/g,
+    (m, attrs: string | undefined, before: string, after: string) => {
+      const value = values[i++];
+      if (value === undefined) return m;
+      return `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
+    }
+  );
+  if (i !== values.length) return documentXml;
+  paragraph = paragraph
+    .replace("<w:t>Rp[</w:t>", '<w:t xml:space="preserve">Rp</w:t>')
+    .replace("<w:t>],-/MT</w:t>", '<w:t xml:space="preserve">,-/MT</w:t>')
+    .replace('<w:t xml:space="preserve"> ([</w:t>', '<w:t xml:space="preserve"> (</w:t>')
+    .replace('<w:t xml:space="preserve">] Rupiah per Metrik Ton)', '<w:t xml:space="preserve"> Rupiah per Metrik Ton)');
+
+  return documentXml.slice(0, start) + paragraph + documentXml.slice(end);
+}
+
+/** Fills the MHU templates' "[**]." line under a numbered heading (e.g.
+ * "PELABUHAN MUAT") with a bold value, dropping the brackets and red highlight. */
+function injectMhuHeadingValueRuns(documentXml: string, heading: string, value: string): string {
+  const anchor = documentXml.indexOf(`${heading}</w:t>`);
+  if (anchor === -1) return documentXml;
+  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
+  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
+  let paragraph = documentXml.slice(headingEnd, valueEnd);
+
+  const starRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/;
+  if (!starRun.test(paragraph)) return documentXml;
+  paragraph = paragraph
+    .replace(
+      starRun,
+      (_m, attrs: string | undefined, before: string, after: string) =>
+        `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`
+    )
+    .replace("<w:t>[</w:t>", "<w:t></w:t>")
+    .replace("<w:t>]</w:t>", "<w:t></w:t>");
+
+  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
+}
+
+/** Fills the MHU templates' NOMOR REKENING block ("Nama Bank : [**]",
+ * "Pemilik Rekening : [**]", "Nomor Rekening : [**]") — the three red "**"
+ * runs after the heading are replaced in order with bold values, dropping the
+ * brackets. */
+function injectMhuRekeningRuns(
+  documentXml: string,
+  values: [string, string, string]
+): string {
+  const anchor = documentXml.indexOf("NOMOR REKENING</w:t>");
+  if (anchor === -1) return documentXml;
+  const cellEnd = documentXml.indexOf("</w:tbl>", anchor);
+  let block = documentXml.slice(anchor, cellEnd);
+
+  let i = 0;
+  block = block.replace(
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/g,
+    (m, attrs: string | undefined, before: string, after: string) => {
+      const value = values[i++];
+      if (value === undefined) return m;
+      return `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
+    }
+  );
+  if (i !== values.length) return documentXml;
+  block = block
+    .replace(/<w:t(?: [^>]*)?>\[<\/w:t>/g, '<w:t xml:space="preserve"></w:t>')
+    .replace(/<w:t(?: [^>]*)?>\]<\/w:t>/g, '<w:t xml:space="preserve"></w:t>');
+
+  return documentXml.slice(0, anchor) + block + documentXml.slice(cellEnd);
+}
+
+/** Fills the MHU templates' "Ditanggung oleh [X atau Y]." line under an
+ * ASURANSI heading: the red placeholder text is replaced by the chosen party
+ * (bold, no red), brackets dropped. `heading` matches the heading paragraph
+ * (several headings share words, e.g. TONGKANG). */
+function injectMhuAsuransiRuns(documentXml: string, heading: RegExp, asuransi: string): string {
+  const anchor = documentXml.search(heading);
+  if (anchor === -1) return documentXml;
+  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
+  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
+  let paragraph = documentXml.slice(headingEnd, valueEnd);
+
+  const redRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t(?: [^>]*)?>[^<]*<\/w:t><\/w:r>/g;
+  let i = 0;
+  paragraph = paragraph.replace(
+    redRun,
+    (_m, attrs: string | undefined, before: string, after: string) =>
+      i++ === 0
+        ? `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(asuransi)}</w:t></w:r>`
+        : ""
+  );
+  if (i === 0) return documentXml;
+  paragraph = paragraph
+    .replace("<w:t>Ditanggung oleh [</w:t>", '<w:t xml:space="preserve">Ditanggung oleh </w:t>')
+    .replace("<w:t>].</w:t>", "<w:t>.</w:t>");
+
+  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
+}
+
+function demurrageClauseText(dendaDemurrage: number): string {
+  return dendaDemurrage > 0
+    ? `Rp. ${formatRupiahAmount(
+        dendaDemurrage
+      )} / Hari Pro Rata (${terbilang(
+        Math.round(dendaDemurrage)
+      )} Rupiah Per Hari Pro Rata) Exclude PPN, Include PPH pasal 15 (1,2%)`
+    : "Tidak ada";
+}
+
+/** Fills the MHU templates' "[N/A]." line under DENDA KETERLAMBATAN
+ * (DEMURRAGE): the red "N/A" is replaced by the clause when a nominal is set
+ * (bold, no red), otherwise it stays "N/A" without red; brackets dropped. */
+function injectMhuDemurrageRuns(documentXml: string, dendaDemurrage: number): string {
+  const anchor = documentXml.indexOf("DENDA KETERLAMBATAN");
+  if (anchor === -1) return documentXml;
+  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
+  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
+  let paragraph = documentXml.slice(headingEnd, valueEnd);
+
+  const value = dendaDemurrage > 0 ? demurrageClauseText(dendaDemurrage) : "N/A";
+  const redRun =
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t(?: [^>]*)?>[^<]*<\/w:t><\/w:r>/;
+  if (!redRun.test(paragraph)) return documentXml;
+  paragraph = paragraph
+    .replace(
+      redRun,
+      (_m, attrs: string | undefined, before: string, after: string) =>
+        `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`
+    )
+    .replace("<w:t>[</w:t>", "<w:t></w:t>")
+    .replace("<w:t>].</w:t>", "<w:t>.</w:t>");
+
+  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
+}
+
+function injectMhuTanggalRuns(documentXml: string, now: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const year = get("year");
+  const month = get("month");
+  const day = get("day");
+  const hari = HARI_ID[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]!;
+
+  const values = [
+    hari,
+    terbilang(day),
+    BULAN_NAMA_ID[month - 1]!,
+    terbilang(year),
+    String(day).padStart(2, "0"),
+    String(month).padStart(2, "0"),
+    String(year),
+  ];
+
+  const anchor = documentXml.indexOf("dibuat dan ditandatangani pada hari ini");
+  if (anchor === -1) return documentXml;
+  const tailStart = documentXml.lastIndexOf("<w:r ", anchor);
+  const tailEnd = documentXml.indexOf("</w:p>", anchor);
+  let tail = documentXml.slice(tailStart, tailEnd);
+
+  let i = 0;
+  tail = tail.replace(
+    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/g,
+    (_m, attrs: string | undefined, before: string, after: string) => {
+      const value = values[i++];
+      if (value === undefined) return _m;
+      return `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t>${escapeXml(value)}</w:t></w:r>`;
+    }
+  );
+  if (i !== values.length) return documentXml;
+  // Stripping "[" / "]" leaves trailing/leading spaces (", tanggal "), which
+  // Word drops unless the run declares xml:space="preserve".
+  tail = tail.replace(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g, (_m, text: string) =>
+    `<w:t xml:space="preserve">${text.replace(/[[\]]/g, "")}</w:t>`
+  );
+
+  return documentXml.slice(0, tailStart) + tail + documentXml.slice(tailEnd);
+}
+
 export function buildSpalDocx(agreement: SpalAgreement): Buffer {
+  const templates =
+    agreement.kodeCustomer === MHU_KODE_CUSTOMER
+      ? MHU_TEMPLATE_PATHS
+      : TEMPLATE_PATHS;
   const templatePath =
-    TEMPLATE_PATHS[agreement.operator as SpalOperator] ??
-    TEMPLATE_PATHS.SJN;
+    templates[agreement.operator as SpalOperator] ?? templates.SJN;
   const templateBuffer = readFileSync(templatePath);
   const zip = new PizZip(templateBuffer);
   let xml = zip.file("word/document.xml")!.asText();
+
+  if (agreement.kodeCustomer === MHU_KODE_CUSTOMER) {
+    xml = injectMhuNomorRuns(xml, agreement.nomor);
+    xml = injectMhuKapalRuns(xml, agreement.kapal);
+    xml = injectMhuPosisiRuns(xml, agreement.posisiKapal);
+    xml = injectMhuLaycanRuns(xml, agreement);
+    xml = injectMhuDeadfreightRuns(xml, agreement.deadfreight);
+    xml = injectMhuUangTambangRuns(xml, agreement.uangTambang);
+    xml = injectMhuDemurrageRuns(xml, agreement.dendaDemurrage);
+    xml = injectMhuAsuransiRuns(
+      xml,
+      /ASURANSI <\/w:t><\/w:r>(?:(?!<\/w:p>)[\s\S])*?KAPAL DAN\/ATAU TONGKANG<\/w:t>/,
+      agreement.asuransiKapal
+    );
+    xml = injectMhuAsuransiRuns(xml, /ASURANSI BARANG \(<\/w:t>/, agreement.asuransiCargo);
+    xml = injectMhuAsuransiRuns(xml, /KEAGENAN /, agreement.keagenanKapal);
+    xml = injectMhuRekeningRuns(xml, [agreement.namaBank, agreement.pemilikRekening, agreement.nomorRekening]);
+    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN MUAT", agreement.jettyMuat);
+    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN BONGKAR", agreement.jettyBongkar);
+    xml = injectMhuTanggalRuns(xml, new Date());
+  }
 
   xml = injectAlamatRuns(xml, agreement.alamat);
   xml = injectKapalRuns(xml, agreement.kapal);
   xml = injectKesediaanKapalRuns(xml, agreement);
 
-  const demurrageClause =
-    agreement.dendaDemurrage > 0
-      ? `Rp. ${formatRupiahAmount(
-          agreement.dendaDemurrage
-        )} / Hari Pro Rata (${terbilang(
-          Math.round(agreement.dendaDemurrage)
-        )} Rupiah Per Hari Pro Rata) Exclude PPN, Include PPH pasal 15 (1,2%)`
-      : "Tidak ada";
+  const demurrageClause = demurrageClauseText(agreement.dendaDemurrage);
 
   const replacements: Record<string, string> = {
     "%%NOMOR%%": agreement.nomor,
@@ -628,6 +1123,17 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
   }
 
   zip.file("word/document.xml", xml);
+
+  if (agreement.kodeCustomer === MHU_KODE_CUSTOMER) {
+    // The running footer ("Nomor: [**]") lives outside document.xml.
+    for (const name of Object.keys(zip.files)) {
+      if (!/^word\/footer\d*\.xml$/.test(name)) continue;
+      const footer = zip.file(name)!.asText();
+      if (footer.includes("Nomor: [**]")) {
+        zip.file(name, footer.replace("Nomor: [**]", `Nomor: ${escapeXml(agreement.nomor)}`));
+      }
+    }
+  }
   return zip.generate({ type: "nodebuffer", compression: "DEFLATE" });
 }
 

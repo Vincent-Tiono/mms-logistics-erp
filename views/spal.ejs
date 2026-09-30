@@ -282,7 +282,7 @@
         </div>
         <% var totalHariPresets = ['7 Hari', '8 Hari', '10 Hari', 'CQD'];
            var isTotalHariManual = !!formValues.total_hari_muat_bongkar && totalHariPresets.indexOf(formValues.total_hari_muat_bongkar) === -1; %>
-        <div class="col-md-3">
+        <div class="col-md-3 mhu-hide">
           <label for="total_hari_pilihan" class="form-label mb-1">Total Hari Muat / Bongkar</label>
           <select id="total_hari_pilihan" class="form-select" style="<%= isTotalHariManual ? 'display:none' : '' %>" <%= isTotalHariManual ? '' : 'required' %>>
             <option value="">-- pilih --</option>
@@ -320,13 +320,55 @@
           </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-3 mhu-hide">
           <label for="nama_penandatangan" class="form-label mb-1">Nama Penandatangan</label>
           <input type="text" id="nama_penandatangan" name="nama_penandatangan" class="form-control" value="<%= formValues.nama_penandatangan %>" required>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-3 mhu-hide">
           <label for="jabatan" class="form-label mb-1">Jabatan</label>
           <input type="text" id="jabatan" name="jabatan" class="form-control" placeholder="cth: Direktur" value="<%= formValues.jabatan %>" required>
+        </div>
+        <div class="col-12 mhu-only" style="display:none">
+          <label class="form-label mb-0">Rekening</label>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="nama_bank" class="form-label mb-1 small">Nama Bank</label>
+          <input type="text" id="nama_bank" name="nama_bank" class="form-control" value="<%= formValues.nama_bank %>" required>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="pemilik_rekening" class="form-label mb-1 small">Pemilik Rekening</label>
+          <input type="text" id="pemilik_rekening" name="pemilik_rekening" class="form-control" value="<%= formValues.pemilik_rekening %>" required>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="nomor_rekening" class="form-label mb-1 small">Nomor Rekening</label>
+          <input type="text" id="nomor_rekening" name="nomor_rekening" class="form-control" value="<%= formValues.nomor_rekening %>" required>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="asuransi_kapal" class="form-label mb-1">Asuransi Kapal / Tongkang</label>
+          <select id="asuransi_kapal" name="asuransi_kapal" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <% ['Pemilik Kapal', 'Operator'].forEach(function (opt) { %>
+              <option value="<%= opt %>" <%= formValues.asuransi_kapal === opt ? 'selected' : '' %>><%= opt %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="asuransi_cargo" class="form-label mb-1">Asuransi Barang (Cargo)</label>
+          <select id="asuransi_cargo" name="asuransi_cargo" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <% ['Penyewa Ruang Kapal', 'Shipper'].forEach(function (opt) { %>
+              <option value="<%= opt %>" <%= formValues.asuransi_cargo === opt ? 'selected' : '' %>><%= opt %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-3 mhu-only" style="display:none">
+          <label for="keagenan_kapal" class="form-label mb-1">Keagenan Kapal / Tongkang</label>
+          <select id="keagenan_kapal" name="keagenan_kapal" class="form-select" required>
+            <option value="">-- pilih --</option>
+            <% ['Pemilik Kapal', 'Operator'].forEach(function (opt) { %>
+              <option value="<%= opt %>" <%= formValues.keagenan_kapal === opt ? 'selected' : '' %>><%= opt %></option>
+            <% }) %>
+          </select>
         </div>
         <div class="w-100"></div>
 
@@ -346,7 +388,33 @@
       document.getElementById('nama_pt').value = opt.dataset.pt || '';
       document.getElementById('alamat').value = opt.dataset.alamat || '';
       document.getElementById('kode_customer').value = opt.value || '';
+      applyMhuMode();
     });
+
+    // MHU has its own template/inputs (to be defined) — hide the regular
+    // fields and disable them so they neither validate nor submit.
+    function applyMhuMode() {
+      var isMhu = document.getElementById('kode_customer').value === 'MHU';
+      document.querySelectorAll('#spalForm .mhu-hide').forEach(function (el) {
+        el.style.display = isMhu ? 'none' : '';
+        el.querySelectorAll('input, select, button').forEach(function (c) {
+          c.disabled = isMhu;
+        });
+      });
+      document.querySelectorAll('#spalForm .mhu-only').forEach(function (el) {
+        el.style.display = isMhu ? '' : 'none';
+        el.querySelectorAll('input, select').forEach(function (c) {
+          c.disabled = !isMhu;
+        });
+      });
+      if (!isMhu) {
+        // restore fields whose own toggles hide them (digabung / SNP-only / manual pickers)
+        var op = document.getElementById('operator_select');
+        if (op) op.dispatchEvent(new Event('change'));
+      }
+      syncDeadfreight();
+    }
+    applyMhuMode();
 
     document.getElementById('uang_tambang').addEventListener('input', function () {
       var digits = this.value.replace(/\D/g, '');
@@ -358,18 +426,24 @@
       this.value = digits ? Number(digits).toLocaleString('en-US') : '';
     });
 
-    document.getElementById('operator_select').addEventListener('change', function () {
+    document.getElementById('operator_select').addEventListener('change', syncDeadfreight);
+
+    // Deadfreight applies to SNP operator and to every MHU agreement.
+    function syncDeadfreight() {
       var field = document.getElementById('deadfreight_field');
       var input = document.getElementById('deadfreight');
-      if (this.value === 'SNP') {
+      var isMhu = document.getElementById('kode_customer').value === 'MHU';
+      var isSnp = document.getElementById('operator_select').value === 'SNP';
+      if (isSnp || isMhu) {
         field.style.display = '';
+        input.disabled = false;
         input.required = true;
       } else {
         field.style.display = 'none';
         input.required = false;
         input.value = '';
       }
-    });
+    }
 
     document.getElementById('denda_demurrage').addEventListener('input', function () {
       var digits = this.value.replace(/\D/g, '');
@@ -431,6 +505,10 @@
     document.getElementById('btnAddKapal').addEventListener('click', function () {
       var rows = document.getElementById('kapalRows');
       var newRow = rows.firstElementChild.cloneNode(true);
+      // The searchable-dropdown enhancer (footer) adds a .ss-btn beside each
+      // select; a clone would carry the source row's stale button.
+      newRow.querySelectorAll('.ss-btn').forEach(function (b) { b.remove(); });
+      newRow.querySelectorAll('select.ss-native').forEach(function (sel) { sel.classList.remove('ss-native'); });
       newRow.querySelectorAll('select').forEach(function (sel) { sel.value = ''; });
       newRow.querySelectorAll('input[type="date"]').forEach(function (inp) { inp.value = ''; inp.removeAttribute('min'); inp.removeAttribute('max'); });
       newRow.querySelector('.btnRemoveKapal').style.visibility = 'visible';
@@ -439,16 +517,20 @@
 
     function updateKesediaanKapalMode() {
       var isYa = document.getElementById('kesediaan_kapal_digabung').value === 'ya';
+      var showTop = isYa;
+      var showPerKapal = !isYa;
       var topMulaiField = document.getElementById('kesediaan_kapal_mulai_field');
       var topSelesaiField = document.getElementById('kesediaan_kapal_selesai_field');
-      topMulaiField.style.display = isYa ? '' : 'none';
-      topSelesaiField.style.display = isYa ? '' : 'none';
-      document.getElementById('kesediaan_kapal_mulai').required = isYa;
-      document.getElementById('kesediaan_kapal_selesai').required = isYa;
+      topMulaiField.style.display = showTop ? '' : 'none';
+      topSelesaiField.style.display = showTop ? '' : 'none';
+      document.getElementById('kesediaan_kapal_mulai').required = showTop;
+      document.getElementById('kesediaan_kapal_selesai').required = showTop;
       document.querySelectorAll('#kapalRows .kapal-kesediaan-field').forEach(function (field) {
-        field.style.display = isYa ? 'none' : '';
+        field.style.display = showPerKapal ? '' : 'none';
         var input = field.querySelector('input');
-        if (input) input.required = !isYa;
+        if (input) {
+          input.required = showPerKapal;
+        }
       });
     }
     document.getElementById('kesediaan_kapal_digabung').addEventListener('change', function () {
@@ -541,7 +623,8 @@
         tr.remove();
         if (!tbody.querySelector('tr')) {
           var emptyRow = document.createElement('tr');
-          emptyRow.innerHTML = '<td colspan="16" class="text-center text-muted py-4">Belum ada data.</td>';
+          var colCount = tr.closest('table').querySelectorAll('thead th').length;
+          emptyRow.innerHTML = '<td colspan="' + colCount + '" class="text-center text-muted py-4">Belum ada data.</td>';
           tbody.appendChild(emptyRow);
         }
       } catch (err) {
@@ -662,7 +745,8 @@
       [
         'operator', 'deadfreight', 'uang_tambang', 'jetty_muat', 'jetty_bongkar', 'denda_demurrage',
         'kesediaan_kapal_mulai', 'kesediaan_kapal_selesai', 'posisi_kapal',
-        'total_hari_muat_bongkar', 'kesediaan_kapal_digabung', 'nama_penandatangan', 'jabatan'
+        'total_hari_muat_bongkar', 'kesediaan_kapal_digabung', 'nama_penandatangan', 'jabatan',
+        'nama_bank', 'pemilik_rekening', 'nomor_rekening', 'asuransi_kapal', 'asuransi_cargo', 'keagenan_kapal'
       ].forEach(function (field) {
         var el = tr.querySelector('[data-field="' + field + '"]');
         if (!el) return;
@@ -740,7 +824,7 @@
 
     document.addEventListener('change', function (e) {
       if (!e.target.matches('[data-field="kesediaan_kapal_digabung"]')) return;
-      var tr = e.target.closest('#spalRowsBody tr');
+      var tr = e.target.closest('#spalRowsBody tr, #spalMhuRowsBody tr');
       if (!tr) return;
       var isYa = e.target.value === 'ya';
       var topKesediaan = tr.querySelector('.spal-top-kesediaan');
@@ -755,6 +839,10 @@
         var cell = e.target.closest('td');
         var container = cell.querySelector('.spal-kapal-rows');
         var newRow = container.firstElementChild.cloneNode(true);
+        // The searchable-dropdown enhancer (footer) adds a .ss-btn beside each
+        // select; a clone would carry the source row's stale button.
+        newRow.querySelectorAll('.ss-btn').forEach(function (b) { b.remove(); });
+        newRow.querySelectorAll('select.ss-native').forEach(function (sel) { sel.classList.remove('ss-native'); });
         newRow.querySelectorAll('select').forEach(function (sel) { sel.value = ''; });
         newRow.querySelectorAll('input[type="date"]').forEach(function (inp) { inp.value = ''; inp.removeAttribute('min'); inp.removeAttribute('max'); });
         container.appendChild(newRow);
@@ -767,7 +855,7 @@
         return;
       }
       if (e.target.classList.contains('spal-update-btn')) {
-        var tr = e.target.closest('#spalRowsBody tr');
+        var tr = e.target.closest('#spalRowsBody tr, #spalMhuRowsBody tr');
         if (tr) saveSpalRow(tr, e.target);
       }
     });
@@ -1056,6 +1144,181 @@
         window.location.href = url.toString();
       });
     </script>
+  </div>
+
+  <div class="card shadow-sm mt-4" id="spalMhuCard">
+    <div class="card-header bg-white py-3 px-4"><h5 class="mb-0">SPAL MHU</h5></div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+      <table class="table mb-0 align-middle text-nowrap">
+        <thead class="table-light">
+          <tr>
+            <th class="py-3 px-4">Nomor</th>
+            <th class="py-3 px-4">Operator</th>
+            <th class="py-3 px-4">Customer</th>
+            <th class="py-3 px-4">Kesediaan Kapal Digabung?</th>
+            <th class="py-3 px-4">Kapal</th>
+            <th class="py-3 px-4">Pelabuhan Muat</th>
+            <th class="py-3 px-4">Pelabuhan Bongkar</th>
+            <th class="py-3 px-4">Posisi Kapal Saat Ini</th>
+            <th class="py-3 px-4">Deadfreight (MT)</th>
+            <th class="py-3 px-4">Uang Tambang (Rp/MT)</th>
+            <th class="py-3 px-4">Nama Bank</th>
+            <th class="py-3 px-4">Pemilik Rekening</th>
+            <th class="py-3 px-4">Nomor Rekening</th>
+            <th class="py-3 px-4">Asuransi Kapal / Tongkang</th>
+            <th class="py-3 px-4">Asuransi Barang (Cargo)</th>
+            <th class="py-3 px-4">Denda Demurrage (Rp/Hari)</th>
+            <th class="py-3 px-4">Keagenan Kapal / Tongkang</th>
+            <th class="py-3 px-4">Aksi</th>
+            <th class="py-3 px-4">Revisi SPAL</th>
+          </tr>
+        </thead>
+        <tbody id="spalMhuRowsBody">
+          <% if (mhuRows.length === 0) { %>
+            <tr><td colspan="19" class="text-center text-muted py-4">Belum ada data.</td></tr>
+          <% } else { mhuRows.forEach(function (row) { var rowDigabungYa = row.kesediaanKapalDigabung === 'ya'; %>
+            <tr data-id="<%= row.id %>">
+              <td class="px-4 spal-nomor-cell"><%= row.nomor %></td>
+              <td class="px-4" style="min-width:150px">
+                <select class="form-select form-select-sm spal-edit" data-field="operator">
+                  <option value="SJN" <%= row.operator !== 'SNP' ? 'selected' : '' %>>SJN</option>
+                  <option value="SNP" <%= row.operator === 'SNP' ? 'selected' : '' %>>SNP</option>
+                </select>
+              </td>
+              <td class="px-4">
+                <%= row.kodeCustomer %> - PT <%= row.namaPt %>
+                <select class="d-none" data-field="customer">
+                  <option value="<%= row.kodeCustomer %>" data-pt="<%= row.namaPt %>" data-alamat="<%= row.alamat %>" selected></option>
+                </select>
+              </td>
+              <td class="px-4" style="min-width:120px">
+                <select class="form-select form-select-sm spal-edit" data-field="kesediaan_kapal_digabung">
+                  <option value="ya" <%= rowDigabungYa ? 'selected' : '' %>>Iya</option>
+                  <option value="tidak" <%= !rowDigabungYa ? 'selected' : '' %>>Tidak</option>
+                </select>
+              </td>
+              <td class="px-4" style="min-width:480px">
+                <div class="spal-kapal-rows">
+                  <% row.kapal.forEach(function (k) { %>
+                    <div class="d-flex gap-1 mb-1 spal-kapal-row">
+                      <select class="form-select form-select-sm spal-edit" style="min-width:160px" data-field="kapal_tugboat">
+                        <option value="">-- Tugboat --</option>
+                        <% tugboatOptions.forEach(function (t) { %>
+                          <option value="<%= t %>" <%= k.tugboat === t ? 'selected' : '' %>><%= t %></option>
+                        <% }) %>
+                      </select>
+                      <select class="form-select form-select-sm spal-edit" style="min-width:160px" data-field="kapal_barge">
+                        <option value="">-- Barge --</option>
+                        <% bargeOptions.forEach(function (b) { %>
+                          <option value="<%= b %>" <%= k.barge === b ? 'selected' : '' %>><%= b %></option>
+                        <% }) %>
+                      </select>
+                      <input type="date" class="form-control form-control-sm spal-edit spal-kapal-kesediaan" style="min-width:130px; <%= rowDigabungYa ? 'display:none' : '' %>" data-field="kapal_kesediaan_mulai" value="<%= k.mulai || '' %>">
+                      <input type="date" class="form-control form-control-sm spal-edit spal-kapal-kesediaan" style="min-width:130px; <%= rowDigabungYa ? 'display:none' : '' %>" data-field="kapal_kesediaan_selesai" value="<%= k.selesai || '' %>">
+                      <button type="button" class="btn btn-sm btn-outline-danger spal-kapal-remove">&times;</button>
+                    </div>
+                  <% }) %>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary spal-kapal-add">+ Kapal</button>
+                <div class="spal-top-kesediaan" style="gap:.25rem; margin-top:.25rem; display:<%= rowDigabungYa ? 'flex' : 'none' %>">
+                  <div>
+                    <label class="form-label mb-1 small">Kesediaan Mulai</label>
+                    <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_mulai" value="<%= row.kesediaanKapalMulai %>">
+                  </div>
+                  <div>
+                    <label class="form-label mb-1 small">Kesediaan Selesai</label>
+                    <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_selesai" value="<%= row.kesediaanKapalSelesai %>">
+                  </div>
+                </div>
+              </td>
+              <td class="px-4" style="min-width:160px">
+                <select class="form-select form-select-sm spal-edit" data-field="jetty_muat">
+                  <option value="">-- pilih --</option>
+                  <% jettyRows.forEach(function (j) { %>
+                    <option value="<%= j.jetty %>" <%= row.jettyMuat === j.jetty ? 'selected' : '' %>><%= j.jetty %></option>
+                  <% }) %>
+                </select>
+              </td>
+              <td class="px-4" style="min-width:160px">
+                <select class="form-select form-select-sm spal-edit" data-field="jetty_bongkar">
+                  <option value="">-- pilih --</option>
+                  <% jettyRows.forEach(function (j) { %>
+                    <option value="<%= j.jetty %>" <%= row.jettyBongkar === j.jetty ? 'selected' : '' %>><%= j.jetty %></option>
+                  <% }) %>
+                </select>
+              </td>
+              <td class="px-4">
+                <input type="text" class="form-control form-control-sm spal-edit" style="min-width:160px" data-field="posisi_kapal" value="<%= row.posisiKapal %>">
+              </td>
+              <td class="px-4">
+                <input type="text" inputmode="numeric" class="form-control form-control-sm spal-edit spal-numeric" style="min-width:120px" data-field="deadfreight" value="<%= row.deadfreight ? Number(row.deadfreight).toLocaleString('en-US') : '' %>">
+              </td>
+              <td class="px-4">
+                <input type="text" inputmode="numeric" class="form-control form-control-sm spal-edit spal-numeric" style="min-width:140px" data-field="uang_tambang" value="<%= row.uangTambang ? Number(row.uangTambang).toLocaleString('en-US') : '' %>">
+              </td>
+              <td class="px-4">
+                <input type="text" class="form-control form-control-sm spal-edit" style="min-width:140px" data-field="nama_bank" value="<%= row.namaBank %>">
+              </td>
+              <td class="px-4">
+                <input type="text" class="form-control form-control-sm spal-edit" style="min-width:160px" data-field="pemilik_rekening" value="<%= row.pemilikRekening %>">
+              </td>
+              <td class="px-4">
+                <input type="text" class="form-control form-control-sm spal-edit" style="min-width:160px" data-field="nomor_rekening" value="<%= row.nomorRekening %>">
+              </td>
+              <td class="px-4" style="min-width:160px">
+                <select class="form-select form-select-sm spal-edit" data-field="asuransi_kapal">
+                  <% ['Pemilik Kapal', 'Operator'].forEach(function (opt) { %>
+                    <option value="<%= opt %>" <%= row.asuransiKapal === opt ? 'selected' : '' %>><%= opt %></option>
+                  <% }) %>
+                </select>
+              </td>
+              <td class="px-4" style="min-width:180px">
+                <select class="form-select form-select-sm spal-edit" data-field="asuransi_cargo">
+                  <% ['Penyewa Ruang Kapal', 'Shipper'].forEach(function (opt) { %>
+                    <option value="<%= opt %>" <%= row.asuransiCargo === opt ? 'selected' : '' %>><%= opt %></option>
+                  <% }) %>
+                </select>
+              </td>
+              <td class="px-4">
+                <input type="text" inputmode="numeric" class="form-control form-control-sm spal-edit spal-numeric" style="min-width:140px" data-field="denda_demurrage" placeholder="N/A" value="<%= row.dendaDemurrage ? Number(row.dendaDemurrage).toLocaleString('en-US') : '' %>">
+              </td>
+              <td class="px-4" style="min-width:160px">
+                <select class="form-select form-select-sm spal-edit" data-field="keagenan_kapal">
+                  <% ['Pemilik Kapal', 'Operator'].forEach(function (opt) { %>
+                    <option value="<%= opt %>" <%= row.keagenanKapal === opt ? 'selected' : '' %>><%= opt %></option>
+                  <% }) %>
+                </select>
+              </td>
+              <td class="px-4">
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-success spal-update-btn">Update</button>
+                  <a class="btn btn-sm btn-outline-primary" href="/spal?download=agreement&id=<%= row.id %>">Unduh</a>
+                  <button type="button" class="btn btn-sm btn-outline-danger spalDeleteBtn" data-id="<%= row.id %>">Hapus</button>
+                </div>
+              </td>
+              <% var rev = revisions.get(row.id); %>
+              <td class="px-4 spal-revisi-cell" data-id="<%= row.id %>">
+                <input type="file" class="d-none spal-revisi-input" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                <div class="spal-revisi-empty" <%- rev ? 'style="display:none"' : '' %>>
+                  <button type="button" class="btn btn-sm btn-outline-secondary spal-revisi-upload">Upload</button>
+                </div>
+                <div class="spal-revisi-actions" <%- rev ? '' : 'style="display:none"' %>>
+                  <div class="small text-muted mb-1 spal-revisi-name" style="max-width:220px; overflow:hidden; text-overflow:ellipsis;"><%= rev ? rev.filename : '' %></div>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary spal-revisi-preview">Preview</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning spal-revisi-upload">Reupload</button>
+                    <a class="btn btn-sm btn-outline-secondary spal-revisi-download" href="/spal?download=revisi&id=<%= row.id %>">Download</a>
+                  </div>
+                </div>
+              </td>
+            </tr>
+            </tr>
+          <% }); } %>
+        </tbody>
+      </table>
+      </div>
+    </div>
   </div>
   </div>
 </div>

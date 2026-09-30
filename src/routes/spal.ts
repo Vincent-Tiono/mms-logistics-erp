@@ -49,6 +49,12 @@ interface SpalFormValues {
   denda_demurrage: string;
   nama_penandatangan: string;
   jabatan: string;
+  nama_bank: string;
+  pemilik_rekening: string;
+  nomor_rekening: string;
+  asuransi_kapal: string;
+  asuransi_cargo: string;
+  keagenan_kapal: string;
   kapalPairs: SpalKapalPair[];
 }
 
@@ -89,6 +95,12 @@ interface SpalBody {
   denda_demurrage?: string;
   nama_penandatangan?: string;
   jabatan?: string;
+  nama_bank?: string;
+  pemilik_rekening?: string;
+  nomor_rekening?: string;
+  asuransi_kapal?: string;
+  asuransi_cargo?: string;
+  keagenan_kapal?: string;
   kapal_tugboat?: string | string[];
   kapal_barge?: string | string[];
   kapal_kesediaan_mulai?: string | string[];
@@ -112,6 +124,12 @@ interface SpalPatchBody {
   denda_demurrage?: string;
   nama_penandatangan?: string;
   jabatan?: string;
+  nama_bank?: string;
+  pemilik_rekening?: string;
+  nomor_rekening?: string;
+  asuransi_kapal?: string;
+  asuransi_cargo?: string;
+  keagenan_kapal?: string;
   kapal_tugboat?: string | string[];
   kapal_barge?: string | string[];
   kapal_kesediaan_mulai?: string | string[];
@@ -220,14 +238,30 @@ export async function spalRoutes(app: FastifyInstance) {
       const customer = req.query.customer ?? "";
       const page = Math.max(1, Number.parseInt(req.query.page ?? "1", 10) || 1);
       const perPage = Number.parseInt(req.query.per_page ?? "", 10);
-      const [result, shipperRows, bargesRows, jettyRows, vendorRows, vendorContracts] =
-        await Promise.all([
+      const [
+        result,
+        mhuResult,
+        shipperRows,
+        bargesRows,
+        jettyRows,
+        vendorRows,
+        vendorContracts,
+      ] = await Promise.all([
           listSpalAgreements(pool, {
             dari: dari || undefined,
             sampai: sampai || undefined,
             customer: customer || undefined,
+            mhu: "exclude",
             page,
             perPage: Number.isFinite(perPage) ? perPage : undefined,
+          }),
+          listSpalAgreements(pool, {
+            dari: dari || undefined,
+            sampai: sampai || undefined,
+            customer: customer || undefined,
+            mhu: "only",
+            page: 1,
+            perPage: 100,
           }),
           listShippers(pool, ""),
           listBarges(pool, "", undefined, undefined),
@@ -240,7 +274,7 @@ export async function spalRoutes(app: FastifyInstance) {
       const vendorNames = [...new Set(vendorRows.map((v) => v.vendor))].sort();
       const revisions = await listSpalRevisionMeta(
         pool,
-        result.pageData.map((r) => r.id)
+        [...result.pageData, ...mhuResult.pageData].map((r) => r.id)
       );
       const pageUrl = (p: number) =>
         buildQueryString({ dari, sampai, customer, page: String(p), per_page: String(result.perPage) });
@@ -265,6 +299,7 @@ export async function spalRoutes(app: FastifyInstance) {
         sampaiInput: sampai,
         customerInput: customer,
         rows: result.pageData,
+        mhuRows: mhuResult.pageData,
         revisions,
         page: result.page,
         totalPages: result.totalPages,
@@ -298,6 +333,12 @@ export async function spalRoutes(app: FastifyInstance) {
           denda_demurrage: "",
           nama_penandatangan: "",
           jabatan: "",
+          nama_bank: "",
+          pemilik_rekening: "",
+          nomor_rekening: "",
+          asuransi_kapal: "",
+          asuransi_cargo: "",
+          keagenan_kapal: "",
           kapalPairs: prefillKapalPairs,
         } satisfies SpalFormValues,
         error: null,
@@ -335,6 +376,12 @@ export async function spalRoutes(app: FastifyInstance) {
         dendaDemurrage: parseRupiahInput(req.body.denda_demurrage),
         namaPenandatangan: req.body.nama_penandatangan ?? "",
         jabatan: req.body.jabatan ?? "",
+        namaBank: req.body.nama_bank ?? "",
+        pemilikRekening: req.body.pemilik_rekening ?? "",
+        nomorRekening: req.body.nomor_rekening ?? "",
+        asuransiKapal: req.body.asuransi_kapal ?? "",
+        asuransiCargo: req.body.asuransi_cargo ?? "",
+        keagenanKapal: req.body.keagenan_kapal ?? "",
         kapal: kapalPairs,
         createdBy: req.session.username,
       });
@@ -398,6 +445,12 @@ export async function spalRoutes(app: FastifyInstance) {
             denda_demurrage: req.body.denda_demurrage ?? "",
             nama_penandatangan: req.body.nama_penandatangan ?? "",
             jabatan: req.body.jabatan ?? "",
+            nama_bank: req.body.nama_bank ?? "",
+            pemilik_rekening: req.body.pemilik_rekening ?? "",
+            nomor_rekening: req.body.nomor_rekening ?? "",
+            asuransi_kapal: req.body.asuransi_kapal ?? "",
+            asuransi_cargo: req.body.asuransi_cargo ?? "",
+            keagenan_kapal: req.body.keagenan_kapal ?? "",
             kapalPairs,
           } satisfies SpalFormValues,
           error: result.error,
@@ -471,6 +524,12 @@ export async function spalRoutes(app: FastifyInstance) {
       if (body.denda_demurrage !== undefined) patch.dendaDemurrage = parseRupiahInput(body.denda_demurrage);
       if (body.nama_penandatangan !== undefined) patch.namaPenandatangan = body.nama_penandatangan;
       if (body.jabatan !== undefined) patch.jabatan = body.jabatan;
+      if (body.nama_bank !== undefined) patch.namaBank = body.nama_bank;
+      if (body.pemilik_rekening !== undefined) patch.pemilikRekening = body.pemilik_rekening;
+      if (body.nomor_rekening !== undefined) patch.nomorRekening = body.nomor_rekening;
+      if (body.asuransi_kapal !== undefined) patch.asuransiKapal = body.asuransi_kapal;
+      if (body.asuransi_cargo !== undefined) patch.asuransiCargo = body.asuransi_cargo;
+      if (body.keagenan_kapal !== undefined) patch.keagenanKapal = body.keagenan_kapal;
       if (body.kapal_tugboat !== undefined || body.kapal_barge !== undefined) {
         patch.kapal = zipKapalInputs(
           body.kapal_tugboat,

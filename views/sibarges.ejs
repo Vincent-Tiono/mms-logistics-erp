@@ -110,14 +110,12 @@
         <div class="col-lg-3 col-6">
           <label class="form-label mb-1">Tugboat</label>
           <input name="tugboat" class="form-control form-control-sm" required
-                 placeholder="TB. ..." list="dlTugboat" autocomplete="off">
-          <datalist id="dlTugboat"></datalist>
+                 placeholder="TB. ..." data-ss-remote="/sibarges?ajax=1&action=tug_list&q=" autocomplete="off">
         </div>
         <div class="col-lg-3 col-6">
           <label class="form-label mb-1">Barge</label>
           <input name="barge" class="form-control form-control-sm" required
-                 placeholder="BG. ..." list="dlBarge" autocomplete="off">
-          <datalist id="dlBarge"></datalist>
+                 placeholder="BG. ..." data-ss-remote="/sibarges?ajax=1&action=barge_list&q=" autocomplete="off">
         </div>
         <div class="col-lg-2 col-6">
           <label class="form-label mb-1">Qty Plan</label>
@@ -321,8 +319,6 @@ const no_pk_hidden = document.getElementById('no_pk');
 const anchorage_display = document.getElementById('anchorage_display');
 const no_si_vessel_display = document.getElementById('no_si_vessel_display');
 const dlVessel = document.getElementById('dlVessel');
-const dlTugboat = document.getElementById('dlTugboat');
-const dlBarge = document.getElementById('dlBarge');
 const laycan_start = document.getElementById('laycan_start');
 const laycan_end_display = document.getElementById('laycan_end_display');
 
@@ -357,27 +353,6 @@ no_pk_display.addEventListener('change', async () => {
     no_pk_hidden.value = '';
     showAlert('danger', r.msg || 'Vessel tidak ditemukan');
   }
-});
-
-async function refreshDatalist(input, dl, action){
-  const q = input.value.trim();
-  const res = await fetch('/sibarges?ajax=1&action=' + action + '&q=' + encodeURIComponent(q));
-  const r = await res.json();
-  if (r.ok) {
-    dl.innerHTML = (r.data || []).map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
-  }
-}
-
-let tugT = null;
-document.querySelector('input[name="tugboat"]').addEventListener('input', (e) => {
-  clearTimeout(tugT);
-  tugT = setTimeout(() => refreshDatalist(e.target, dlTugboat, 'tug_list'), 200);
-});
-
-let bargeT = null;
-document.querySelector('input[name="barge"]').addEventListener('input', (e) => {
-  clearTimeout(bargeT);
-  bargeT = setTimeout(() => refreshDatalist(e.target, dlBarge, 'barge_list'), 200);
 });
 
 laycan_start.addEventListener('change', () => {
@@ -456,8 +431,8 @@ function rowTemplate(r){
     <td>${escapeHtml(r.record_status)}</td>
     <td>${escapeHtml(r.remarks)}</td>
   ` : `
-    <td><input class="form-control form-control-sm" name="tugboat" value="${escapeHtml(r.tugboat)}"></td>
-    <td><input class="form-control form-control-sm" name="barge" value="${escapeHtml(r.barge)}"></td>
+    <td><input data-ss-remote="/sibarges?ajax=1&action=tug_list&q=" class="form-control form-control-sm" name="tugboat" value="${escapeHtml(r.tugboat)}"></td>
+    <td><input data-ss-remote="/sibarges?ajax=1&action=barge_list&q=" class="form-control form-control-sm" name="barge" value="${escapeHtml(r.barge)}"></td>
     <td><select class="form-select form-select-sm" name="term">${termOpts}</select></td>
     <td><select class="form-select form-select-sm" name="anchorage">${anchorageOpts}</select></td>
     <td><input class="form-control form-control-sm" name="qty_plan" value="${escapeHtml(r.qty_plan)}"></td>

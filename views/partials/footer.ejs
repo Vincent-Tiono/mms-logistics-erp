@@ -42,5 +42,151 @@
   });
 })();
 </script>
+<script>
+/* Searchable dropdowns: any single <select> with > 5 options, plus inputs with data-ss-remote */
+(function(){
+  var MIN = 5, panel = null, active = null;
+  var esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+
+  function close(){
+    if (panel) { panel.remove(); panel = null; }
+    if (active) { active.btn.setAttribute('aria-expanded', 'false'); active = null; }
+  }
+
+  function open(inst){
+    close();
+    active = inst;
+    inst.btn.setAttribute('aria-expanded', 'true');
+    var p = document.createElement('div');
+    p.className = 'ss-panel';
+    p.innerHTML = '<input type="text" class="form-control ss-search" placeholder="Cari..." autocomplete="off"><div class="ss-list"></div>';
+    document.body.appendChild(p);
+    panel = p;
+    var r = inst.btn.getBoundingClientRect(), w = Math.max(r.width, 220);
+    p.style.width = w + 'px';
+    p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    var below = window.innerHeight - r.bottom;
+    if (below < 340 && r.top > below) p.style.bottom = (window.innerHeight - r.top + 2) + 'px';
+    else p.style.top = (r.bottom + 2) + 'px';
+
+    var search = p.querySelector('.ss-search'), list = p.querySelector('.ss-list'), reqId = 0, timer = null;
+    function render(items, q){
+      var cur = inst.el.value;
+      var html = '';
+      if (inst.blank && !q) html += '<div class="ss-item ss-blank' + (cur === '' ? ' active' : '') + '" data-v="">' + esc(inst.blank) + '</div>';
+      html += items.map(function(it){ return '<div class="ss-item' + (it.v === cur ? ' active' : '') + '" data-v="' + esc(it.v) + '">' + esc(it.l) + '</div>'; }).join('');
+      if (inst.free && q && !items.some(function(it){ return it.v === q; })) html += '<div class="ss-item ss-free" data-v="' + esc(q) + '">Gunakan "' + esc(q) + '"</div>';
+      list.innerHTML = html || '<div class="ss-empty">Tidak ada hasil</div>';
+    }
+    function load(q){
+      var id = ++reqId;
+      Promise.resolve(inst.source(q)).then(function(items){ if (id === reqId && panel === p) render(items, q); });
+    }
+    search.addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(function(){ load(search.value.trim()); }, inst.remote ? 200 : 0); });
+    search.addEventListener('keydown', function(e){
+      if (e.key === 'Escape') { close(); inst.btn.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); var f = list.querySelector('.ss-item'); if (f) f.click(); }
+    });
+    list.addEventListener('click', function(e){
+      var it = e.target.closest('.ss-item'); if (!it) return;
+      inst.set(it.dataset.v); close(); inst.btn.focus();
+    });
+    var showSearch = inst.remote || inst.opts().length > MIN;
+    if (!showSearch) { search.style.display = 'none'; list.style.marginTop = '0'; }
+    load('');
+    if (showSearch) search.focus();
+  }
+
+  function build(el, inst){
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = el.className.replace('form-control', 'form-select') + ' ss-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    if (!/\bform-select\b/.test(btn.className)) btn.className += ' form-select';
+    el.parentNode.insertBefore(btn, el.nextSibling);
+    inst.btn = btn; inst.el = el;
+    btn.addEventListener('click', function(){ active === inst ? close() : open(inst); });
+    if (el.form) el.form.addEventListener('reset', function(){ setTimeout(function(){ inst.sync(); }, 0); });
+    el._ss = inst;
+  }
+
+  function enhanceSelect(sel){
+    var inst = sel._ss;
+    if (!inst) {
+      inst = {
+        remote: false, free: false,
+        opts: function(){ return Array.prototype.filter.call(sel.options, function(o){ return o.value !== '' && !o.hidden; }).map(function(o){ return { v: o.value, l: o.textContent.trim() }; }); },
+        source: function(q){ q = q.toLowerCase(); return inst.opts().filter(function(it){ return it.l.toLowerCase().indexOf(q) >= 0; }); },
+        set: function(v){ sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); },
+        sync: function(){
+          var b = Array.prototype.filter.call(sel.options, function(o){ return o.value === ''; })[0];
+          inst.blank = (b && !sel.required) ? b.textContent.trim() : '';
+          var o = sel.options[sel.selectedIndex];
+          var t = sel.value && o ? o.textContent.trim() : (sel.options[0] && sel.options[0].value === '' ? sel.options[0].textContent.trim() : '-- pilih --');
+          if (inst.btn.textContent !== t) inst.btn.textContent = t;
+          inst.btn.classList.toggle('ss-placeholder', !sel.value);
+          inst.btn.disabled = sel.disabled;
+          var dsp = (sel.style.display === 'none' || sel.hidden) ? 'none' : '';
+          if (inst.btn.style.display !== dsp) inst.btn.style.display = dsp;
+        }
+      };
+      build(sel, inst);
+      sel.classList.add('ss-native');
+      sel.addEventListener('change', inst.sync);
+    }
+    inst.sync();
+  }
+
+  function enhanceInput(input){
+    if (input._ss) return;
+    var url = input.dataset.ssRemote;
+    input.removeAttribute('list');
+    var inst = {
+      remote: true, free: true,
+      source: function(q){ return fetch(url + encodeURIComponent(q)).then(function(r){ return r.json(); }).then(function(r){ return r.ok ? (r.data || []).map(function(v){ return { v: v, l: v }; }) : []; }).catch(function(){ return []; }); },
+      set: function(v){ input.value = v; inst.sync(); input.dispatchEvent(new Event('input', { bubbles: true })); },
+      sync: function(){ var t = input.value || '-- pilih --'; if (inst.btn.textContent !== t) inst.btn.textContent = t; inst.btn.classList.toggle('ss-placeholder', !input.value); inst.btn.disabled = input.disabled; }
+    };
+    build(input, inst);
+    input.classList.add('ss-native');
+    inst.sync();
+  }
+
+  function scan(root){
+    (root || document).querySelectorAll('select:not([multiple]):not([size])').forEach(function(s){
+      enhanceSelect(s);
+    });
+    (root || document).querySelectorAll('input[data-ss-remote]').forEach(enhanceInput);
+  }
+
+  // keep button label in sync when code sets .value / .selectedIndex directly
+  ['value', 'selectedIndex'].forEach(function(prop){
+    var d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, prop);
+    Object.defineProperty(HTMLSelectElement.prototype, prop, {
+      get: d.get, configurable: true,
+      set: function(v){ d.set.call(this, v); if (this._ss) this._ss.sync(); }
+    });
+  });
+  var vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(HTMLInputElement.prototype, 'value', {
+    get: vd.get, configurable: true,
+    set: function(v){ vd.set.call(this, v); if (this._ss) this._ss.sync(); }
+  });
+
+  var t = null;
+  new MutationObserver(function(){ clearTimeout(t); t = setTimeout(function(){ scan(); }, 0); })
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'style', 'hidden'] });
+  scan();
+
+  document.addEventListener('mousedown', function(e){
+    if (!panel) return;
+    if (panel.contains(e.target) || (active && active.btn.contains(e.target))) return;
+    close();
+  });
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', function(e){ if (panel && !panel.contains(e.target)) close(); }, true);
+})();
+</script>
 </body>
 </html>

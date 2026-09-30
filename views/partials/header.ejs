@@ -73,6 +73,16 @@
     .app.sidebar-collapsed .nav-section-body{ grid-template-rows: 1fr !important; }
 
     .content{ flex:1; height: 100%; padding: 16px; min-width: 0; overflow: auto; }
+    .ss-native{ position:absolute !important; opacity:0; pointer-events:none; height:0 !important; padding:0 !important; border:0 !important; width:100% !important; }
+    .ss-btn{ text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+    .ss-btn.ss-placeholder{ color:#6c757d; }
+    .ss-panel{ position:fixed; z-index:2000; background:#fff; border:1px solid #dee2e6; border-radius:.75rem; box-shadow:0 .5rem 1.25rem rgba(0,0,0,.15); padding:8px 0; }
+    .ss-panel .ss-search{ display:block; width:calc(100% - 16px); margin:0 8px; border-color:#212a4a; border-radius:.5rem; }
+    .ss-list{ max-height:300px; overflow-y:auto; margin-top:6px; }
+    .ss-item{ padding:10px 16px; cursor:pointer; }
+    .ss-item:hover, .ss-item.active{ background:#eef1f8; }
+    .ss-free{ font-style:italic; }
+    .ss-empty{ padding:10px 16px; color:#6c757d; }
   </style>
 </head>
 <body>

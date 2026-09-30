@@ -38,11 +38,11 @@
         </div>
         <div class="col-md-3">
           <label class="form-label">Consignee</label>
-          <textarea name="consignee" class="form-control" rows="2" required></textarea>
+          <textarea name="consignee" class="form-control" rows="2" placeholder="TO ORDER"></textarea>
         </div>
         <div class="col-md-3">
           <label class="form-label">Notify Party</label>
-          <textarea name="notify_party" class="form-control" rows="2"></textarea>
+          <textarea name="notify_party" class="form-control" rows="2" placeholder="TO ORDER"></textarea>
         </div>
         <div class="col-md-3">
           <label class="form-label">Port of Loading</label>
@@ -64,13 +64,11 @@
         </div>
         <div class="col-md-3">
           <label class="form-label">Tugboat</label>
-          <input name="tugboat" class="form-control" placeholder="TB. ..." list="dlTugboat" autocomplete="off" required>
-          <datalist id="dlTugboat"></datalist>
+          <input name="tugboat" data-ss-remote="/sibarges-trading?ajax=1&action=tug_list&q=" class="form-control" placeholder="TB. ..." autocomplete="off" required>
         </div>
         <div class="col-md-3">
           <label class="form-label">Barge</label>
-          <input name="barge" class="form-control" placeholder="BG. ..." list="dlBarge" autocomplete="off" required>
-          <datalist id="dlBarge"></datalist>
+          <input name="barge" data-ss-remote="/sibarges-trading?ajax=1&action=barge_list&q=" class="form-control" placeholder="BG. ..." autocomplete="off" required>
         </div>
         <div class="col-md-3">
           <label class="form-label">Laycan Start</label>
@@ -245,8 +243,8 @@ function rowTemplate(r){
     <td><textarea class="form-control form-control-sm" name="notify_party" rows="2">${escapeHtml(r.notify_party)}</textarea></td>
     <td><select class="form-select form-select-sm" name="port_of_loading"><option value="">-- pilih --</option>${polOpts}</select></td>
     <td><select class="form-select form-select-sm" name="port_of_discharge"><option value="">-- pilih --</option>${podOpts}</select></td>
-    <td><input class="form-control form-control-sm" name="tugboat" value="${escapeHtml(r.tugboat)}"></td>
-    <td><input class="form-control form-control-sm" name="barge" value="${escapeHtml(r.barge)}"></td>
+    <td><input data-ss-remote="/sibarges-trading?ajax=1&action=tug_list&q=" class="form-control form-control-sm" name="tugboat" value="${escapeHtml(r.tugboat)}"></td>
+    <td><input data-ss-remote="/sibarges-trading?ajax=1&action=barge_list&q=" class="form-control form-control-sm" name="barge" value="${escapeHtml(r.barge)}"></td>
     <td><input class="form-control form-control-sm" type="date" name="laycan_start" value="${escapeHtml(r.laycan_start ?? '')}"></td>
     <td><input class="form-control form-control-sm" type="date" name="laycan_end" value="${escapeHtml(r.laycan_end ?? '')}"></td>
     <td><input class="form-control form-control-sm" name="description_of_goods" value="${escapeHtml(r.description_of_goods)}"></td>
@@ -443,31 +441,6 @@ btnReset.addEventListener('click', () => {
   searchBox.value = '';
   hideAlert();
   loadSibargesTrading('');
-});
-
-/* ===== Tugboat / Barge typeahead ===== */
-const dlTugboat = document.getElementById('dlTugboat');
-const dlBarge = document.getElementById('dlBarge');
-
-async function refreshDatalist(input, dl, action){
-  const q = input.value.trim();
-  const res = await fetch('/sibarges-trading?ajax=1&action=' + action + '&q=' + encodeURIComponent(q));
-  const r = await res.json();
-  if (r.ok) {
-    dl.innerHTML = (r.data || []).map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
-  }
-}
-
-let tugT = null;
-document.querySelector('input[name="tugboat"]').addEventListener('input', (e) => {
-  clearTimeout(tugT);
-  tugT = setTimeout(() => refreshDatalist(e.target, dlTugboat, 'tug_list'), 200);
-});
-
-let bargeT = null;
-document.querySelector('input[name="barge"]').addEventListener('input', (e) => {
-  clearTimeout(bargeT);
-  bargeT = setTimeout(() => refreshDatalist(e.target, dlBarge, 'barge_list'), 200);
 });
 
 /* ===== Laycan End (default +1) ===== */

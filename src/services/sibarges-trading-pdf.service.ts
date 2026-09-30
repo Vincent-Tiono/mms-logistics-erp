@@ -117,7 +117,18 @@ export function buildSibargesTradingPdfFilename(row: SibargesTradingPdfRow): str
   const tugboat = (row.tugboat ?? "").trim();
   const barge = (row.barge ?? "").trim();
 
-  let name = `${row.id}. SI ${tugboat} ${barge}`;
+  const siType = (row.si_type ?? "").trim();
+
+  let name = [
+    `${row.id}. ${siType}`.trim(),
+    "SI",
+    tugboat,
+    barge,
+    formatDmySpace(row.laycan_start),
+    formatDmySpace(row.laycan_end),
+  ]
+    .filter((part) => part !== "")
+    .join(" - ");
   name = name.replace(/[\\/:*?"<>|]+/g, "_");
   name = name.replace(/\s+/g, " ");
 
@@ -197,8 +208,8 @@ export function renderSibargesTradingPdf(row: SibargesTradingPdfRow): Promise<Bu
     const shipperPt = (row.shipper_pt ?? "").trim();
     const shipperName = (row.shipper_name ?? "").trim();
     const shipper = [shipperPt, shipperName].filter(Boolean).join("\n") || "[Shipper]";
-    const consignee = (row.consignee ?? "").trim() || "[Consignee]";
-    const notifyParty = (row.notify_party ?? "").trim() || "[Notify Party]";
+    const consignee = (row.consignee ?? "").trim() || "TO ORDER";
+    const notifyParty = (row.notify_party ?? "").trim() || "TO ORDER";
     const portOfLoading =
       (row.port_of_loading_name || row.port_of_loading_code || "").trim() ||
       "[Port of Loading]";
@@ -217,7 +228,7 @@ export function renderSibargesTradingPdf(row: SibargesTradingPdfRow): Promise<Bu
     const quantity =
       qty > 0
         ? `${qty.toLocaleString("en-US", { maximumFractionDigits: 0 })} MT+/-10%`
-        : "[Quantity]";
+        : "-";
     const termOfDelivery = (row.term_of_delivery ?? "").trim() || "[Term of Delivery]";
 
     doc.moveDown(1.5);

@@ -397,6 +397,12 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
       denda_demurrage DECIMAL(15,2) NOT NULL DEFAULT 35000000,
       nama_penandatangan VARCHAR(255) NOT NULL,
       jabatan VARCHAR(150) NOT NULL,
+      nama_bank VARCHAR(150) NOT NULL DEFAULT '',
+      pemilik_rekening VARCHAR(255) NOT NULL DEFAULT '',
+      nomor_rekening VARCHAR(100) NOT NULL DEFAULT '',
+      asuransi_kapal VARCHAR(30) NOT NULL DEFAULT '',
+      asuransi_cargo VARCHAR(30) NOT NULL DEFAULT '',
+      keagenan_kapal VARCHAR(30) NOT NULL DEFAULT '',
       created_by VARCHAR(150) DEFAULT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uniq_nomor (nomor),
@@ -431,6 +437,25 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
     if (operatorColumns.length === 0) {
       await pool.query(
         "ALTER TABLE spal_agreements ADD COLUMN operator VARCHAR(10) NOT NULL DEFAULT 'MHU' AFTER id"
+      );
+    }
+
+    const [kodeCustomerColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'kode_customer'`,
+      [database]
+    );
+    if (kodeCustomerColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN kode_customer VARCHAR(50) NOT NULL DEFAULT '' AFTER nomor"
+      );
+      // Nomor is "{seq}/{operator}-{kodeCustomer}/{roman}/{year}" — recover
+      // the customer code for rows created before this column existed.
+      await pool.query(
+        `UPDATE spal_agreements
+         SET kode_customer = SUBSTRING(SUBSTRING_INDEX(SUBSTRING_INDEX(nomor, '/', 2), '/', -1), CHAR_LENGTH(operator) + 2)
+         WHERE kode_customer = ''`
       );
     }
 
@@ -479,6 +504,54 @@ export async function ensureSpalTable(pool: mysql.Pool): Promise<void> {
     if (digabungColumns.length === 0) {
       await pool.query(
         "ALTER TABLE spal_agreements ADD COLUMN kesediaan_kapal_digabung ENUM('ya','tidak') NOT NULL DEFAULT 'tidak' AFTER total_hari_muat_bongkar"
+      );
+    }
+
+    const [rekeningColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'nama_bank'`,
+      [database]
+    );
+    if (rekeningColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN nama_bank VARCHAR(150) NOT NULL DEFAULT '' AFTER jabatan, ADD COLUMN pemilik_rekening VARCHAR(255) NOT NULL DEFAULT '' AFTER nama_bank, ADD COLUMN nomor_rekening VARCHAR(100) NOT NULL DEFAULT '' AFTER pemilik_rekening"
+      );
+    }
+
+    const [asuransiColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'asuransi_kapal'`,
+      [database]
+    );
+    if (asuransiColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN asuransi_kapal VARCHAR(30) NOT NULL DEFAULT '' AFTER nomor_rekening"
+      );
+    }
+
+    const [cargoColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'asuransi_cargo'`,
+      [database]
+    );
+    if (cargoColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN asuransi_cargo VARCHAR(30) NOT NULL DEFAULT '' AFTER asuransi_kapal"
+      );
+    }
+
+    const [keagenanColumns] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'spal_agreements' AND COLUMN_NAME = 'keagenan_kapal'`,
+      [database]
+    );
+    if (keagenanColumns.length === 0) {
+      await pool.query(
+        "ALTER TABLE spal_agreements ADD COLUMN keagenan_kapal VARCHAR(30) NOT NULL DEFAULT '' AFTER asuransi_cargo"
       );
     }
   }

@@ -111,8 +111,8 @@ export async function listSibargesTrading(
 async function validateInput(pool: Pool, input: SibargesTradingInput) {
   const si_type = cleanSiType(input.si_type);
   const shipper = await cleanShipperCode(pool, input.shipper);
-  const consignee = clean(input.consignee);
-  const notify_party = clean(input.notify_party);
+  const consignee = clean(input.consignee) || "TO ORDER";
+  const notify_party = clean(input.notify_party) || "TO ORDER";
   const port_of_loading = await cleanJettyCode(pool, input.port_of_loading);
   const port_of_discharge = await cleanJettyCode(pool, input.port_of_discharge);
   const tugboat = clean(input.tugboat);

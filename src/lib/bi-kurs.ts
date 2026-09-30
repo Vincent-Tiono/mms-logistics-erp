@@ -166,7 +166,9 @@ export function formatTanggalID(isoDate: string): string {
 
 /** Collapses a date range into the shortest Indonesian form that still reads
  * unambiguously — e.g. "9 – 11 Mei 2026" when month/year match, falling back
- * to full dates on both ends when they don't (cth: "30 Mei – 2 Juni 2026"). */
+ * to full dates on both ends when they don't (cth: "30 Mei – 2 Juni 2026").
+ * A same-day range still renders as a range ("9 – 9 Mei 2026"), never a
+ * single date. */
 export function formatTanggalRangeID(isoStart: string, isoEnd: string): string {
   const start = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoStart);
   const end = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoEnd);
@@ -174,8 +176,6 @@ export function formatTanggalRangeID(isoStart: string, isoEnd: string): string {
 
   const [, startYear, startMonth, startDay] = start;
   const [, endYear, endMonth, endDay] = end;
-  if (isoStart === isoEnd) return formatTanggalID(isoStart);
-
   if (startYear === endYear && startMonth === endMonth) {
     return `${Number(startDay)} – ${Number(endDay)} ${BULAN_ID[Number(startMonth)]} ${startYear}`;
   }

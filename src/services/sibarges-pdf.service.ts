@@ -131,7 +131,17 @@ export function buildSibargesPdfFilename(row: SibargesPdfRow): string {
   const barge = (row.barge ?? "").trim();
   const mothervessel = (row.mothervessel ?? "").trim();
 
-  let name = `${n}. ${siType} - SI ${tugboat} ${barge} - ${mothervessel}`;
+  let name = [
+    `${n}. ${siType}`.trim(),
+    "SI",
+    tugboat,
+    barge,
+    formatPdfDateDmy(row.laycan_start),
+    formatPdfDateDmy(row.laycan_end),
+    mothervessel,
+  ]
+    .filter((part) => part !== "")
+    .join(" - ");
   name = name.replace(/[\\/:*?"<>|]+/g, "_");
   name = name.replace(/\s+/g, " ");
 
@@ -267,7 +277,7 @@ export function renderSibargesPdf(row: SibargesPdfRow): Promise<Buffer> {
       (fields.get("Barge Nomination") ?? "").trim() || "[Barge Nomination]";
     const laycan = (fields.get("Laycan") ?? "").trim() || "[Laycan]";
     const estLoadingDate = (fields.get("Est. Loading Date") ?? "").trim() || "00 00 00 - 00 00 00";
-    const quantity = (fields.get("Quantity") ?? "").trim() || "[Quantity]";
+    const quantity = (fields.get("Quantity") ?? "").trim() || "-";
 
     doc.moveDown(1.5);
     doc.font("Helvetica-Bold").fontSize(18).text("SHIPPING INSTRUCTION", marginLeft, doc.y, {
