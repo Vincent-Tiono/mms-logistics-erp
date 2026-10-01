@@ -21,9 +21,6 @@ const MHU_TEMPLATE_PATHS: Record<SpalOperator, string> = {
   SNP: path.join(__dirname, "../../templates/mhu-spal-snp-template.docx"),
 };
 
-export const ASURANSI_KAPAL_OPTIONS = ["Pemilik Kapal", "Operator"] as const;
-export const ASURANSI_CARGO_OPTIONS = ["Penyewa Ruang Kapal", "Shipper"] as const;
-
 export const MHU_KODE_CUSTOMER = "MHU";
 
 export const DEFAULT_DENDA_DEMURRAGE = 35_000_000;
@@ -57,12 +54,6 @@ export interface SpalAgreementInput {
   dendaDemurrage: number;
   namaPenandatangan: string;
   jabatan: string;
-  namaBank: string;
-  pemilikRekening: string;
-  nomorRekening: string;
-  asuransiKapal: string;
-  asuransiCargo: string;
-  keagenanKapal: string;
   kapal: SpalKapalPair[];
   createdBy?: string;
 }
@@ -143,18 +134,6 @@ function validateAgreementFields(
       required(input.posisiKapal, "Posisi Kapal Saat Ini") ??
       required(input.jettyMuat, "Pelabuhan Muat") ??
       required(input.jettyBongkar, "Pelabuhan Bongkar") ??
-      required(input.namaBank, "Nama Bank") ??
-      required(input.pemilikRekening, "Pemilik Rekening") ??
-      required(input.nomorRekening, "Nomor Rekening") ??
-      ((ASURANSI_KAPAL_OPTIONS as readonly string[]).includes(input.asuransiKapal)
-        ? null
-        : "Asuransi Kapal / Tongkang wajib Pemilik Kapal atau Operator.") ??
-      ((ASURANSI_CARGO_OPTIONS as readonly string[]).includes(input.asuransiCargo)
-        ? null
-        : "Asuransi Barang (Cargo) wajib Penyewa Ruang Kapal atau Shipper.") ??
-      ((ASURANSI_KAPAL_OPTIONS as readonly string[]).includes(input.keagenanKapal)
-        ? null
-        : "Keagenan Kapal / Tongkang wajib Pemilik Kapal atau Operator.") ??
       (input.uangTambang > 0 ? null : "Uang Tambang harus lebih dari 0.") ??
       (input.deadfreight > 0 ? null : "Deadfreight harus lebih dari 0.") ??
       digabungError(input) ??
@@ -241,8 +220,8 @@ export async function createSpalAgreement(
     try {
       const [result] = await pool.query(
         `INSERT INTO spal_agreements
-          (operator, nomor, kode_customer, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, kesediaan_kapal_digabung, denda_demurrage, nama_penandatangan, jabatan, nama_bank, pemilik_rekening, nomor_rekening, asuransi_kapal, asuransi_cargo, keagenan_kapal, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (operator, nomor, kode_customer, tanggal, nama_pt, alamat, uang_tambang, deadfreight, jetty_muat, jetty_bongkar, kesediaan_kapal_mulai, kesediaan_kapal_selesai, posisi_kapal, total_hari_muat_bongkar, kesediaan_kapal_digabung, denda_demurrage, nama_penandatangan, jabatan, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.operator,
           nomor,
@@ -264,12 +243,6 @@ export async function createSpalAgreement(
           input.dendaDemurrage,
           input.namaPenandatangan,
           input.jabatan,
-          input.namaBank ?? "",
-          input.pemilikRekening ?? "",
-          input.nomorRekening ?? "",
-          input.asuransiKapal ?? "",
-          input.asuransiCargo ?? "",
-          input.keagenanKapal ?? "",
           input.createdBy ?? null,
         ]
       );
@@ -333,12 +306,6 @@ function rowToAgreement(row: RowDataPacket, kapal: SpalKapalPair[]): SpalAgreeme
     dendaDemurrage: Number(row.denda_demurrage),
     namaPenandatangan: String(row.nama_penandatangan),
     jabatan: String(row.jabatan),
-    namaBank: String(row.nama_bank ?? ""),
-    pemilikRekening: String(row.pemilik_rekening ?? ""),
-    nomorRekening: String(row.nomor_rekening ?? ""),
-    asuransiKapal: String(row.asuransi_kapal ?? ""),
-    asuransiCargo: String(row.asuransi_cargo ?? ""),
-    keagenanKapal: String(row.keagenan_kapal ?? ""),
     kapal,
     createdBy: row.created_by ? String(row.created_by) : undefined,
     createdAt: String(row.created_at),
@@ -464,12 +431,6 @@ export interface SpalUpdateInput {
   dendaDemurrage?: number;
   namaPenandatangan?: string;
   jabatan?: string;
-  namaBank?: string;
-  pemilikRekening?: string;
-  nomorRekening?: string;
-  asuransiKapal?: string;
-  asuransiCargo?: string;
-  keagenanKapal?: string;
   kapal?: SpalKapalPair[];
 }
 
@@ -505,12 +466,6 @@ export async function updateSpalAgreement(
     dendaDemurrage: input.dendaDemurrage ?? existing.dendaDemurrage,
     namaPenandatangan: input.namaPenandatangan ?? existing.namaPenandatangan,
     jabatan: input.jabatan ?? existing.jabatan,
-    namaBank: input.namaBank ?? existing.namaBank,
-    pemilikRekening: input.pemilikRekening ?? existing.pemilikRekening,
-    nomorRekening: input.nomorRekening ?? existing.nomorRekening,
-    asuransiKapal: input.asuransiKapal ?? existing.asuransiKapal,
-    asuransiCargo: input.asuransiCargo ?? existing.asuransiCargo,
-    keagenanKapal: input.keagenanKapal ?? existing.keagenanKapal,
     kapal: input.kapal ?? existing.kapal,
   };
 
@@ -533,8 +488,7 @@ export async function updateSpalAgreement(
     `UPDATE spal_agreements SET
        operator = ?, nomor = ?, kode_customer = ?, nama_pt = ?, alamat = ?, uang_tambang = ?, deadfreight = ?, jetty_muat = ?, jetty_bongkar = ?,
        kesediaan_kapal_mulai = ?, kesediaan_kapal_selesai = ?, posisi_kapal = ?,
-       total_hari_muat_bongkar = ?, kesediaan_kapal_digabung = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?,
-       nama_bank = ?, pemilik_rekening = ?, nomor_rekening = ?, asuransi_kapal = ?, asuransi_cargo = ?, keagenan_kapal = ?
+       total_hari_muat_bongkar = ?, kesediaan_kapal_digabung = ?, denda_demurrage = ?, nama_penandatangan = ?, jabatan = ?
      WHERE id = ?`,
     [
       merged.operator,
@@ -556,12 +510,6 @@ export async function updateSpalAgreement(
       merged.dendaDemurrage,
       merged.namaPenandatangan,
       merged.jabatan,
-      merged.namaBank,
-      merged.pemilikRekening,
-      merged.nomorRekening,
-      merged.asuransiKapal,
-      merged.asuransiCargo,
-      merged.keagenanKapal,
       id,
     ]
   );
@@ -919,65 +867,6 @@ function injectMhuHeadingValueRuns(documentXml: string, heading: string, value: 
   return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
 }
 
-/** Fills the MHU templates' NOMOR REKENING block ("Nama Bank : [**]",
- * "Pemilik Rekening : [**]", "Nomor Rekening : [**]") — the three red "**"
- * runs after the heading are replaced in order with bold values, dropping the
- * brackets. */
-function injectMhuRekeningRuns(
-  documentXml: string,
-  values: [string, string, string]
-): string {
-  const anchor = documentXml.indexOf("NOMOR REKENING</w:t>");
-  if (anchor === -1) return documentXml;
-  const cellEnd = documentXml.indexOf("</w:tbl>", anchor);
-  let block = documentXml.slice(anchor, cellEnd);
-
-  let i = 0;
-  block = block.replace(
-    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t>\*\*<\/w:t><\/w:r>/g,
-    (m, attrs: string | undefined, before: string, after: string) => {
-      const value = values[i++];
-      if (value === undefined) return m;
-      return `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
-    }
-  );
-  if (i !== values.length) return documentXml;
-  block = block
-    .replace(/<w:t(?: [^>]*)?>\[<\/w:t>/g, '<w:t xml:space="preserve"></w:t>')
-    .replace(/<w:t(?: [^>]*)?>\]<\/w:t>/g, '<w:t xml:space="preserve"></w:t>');
-
-  return documentXml.slice(0, anchor) + block + documentXml.slice(cellEnd);
-}
-
-/** Fills the MHU templates' "Ditanggung oleh [X atau Y]." line under an
- * ASURANSI heading: the red placeholder text is replaced by the chosen party
- * (bold, no red), brackets dropped. `heading` matches the heading paragraph
- * (several headings share words, e.g. TONGKANG). */
-function injectMhuAsuransiRuns(documentXml: string, heading: RegExp, asuransi: string): string {
-  const anchor = documentXml.search(heading);
-  if (anchor === -1) return documentXml;
-  const headingEnd = documentXml.indexOf("</w:p>", anchor) + "</w:p>".length;
-  const valueEnd = documentXml.indexOf("</w:p>", headingEnd) + "</w:p>".length;
-  let paragraph = documentXml.slice(headingEnd, valueEnd);
-
-  const redRun =
-    /<w:r( [^>]*)?><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*?)<w:color w:val="C00000"\/>((?:(?!<\/w:rPr>)[\s\S])*?)<\/w:rPr><w:t(?: [^>]*)?>[^<]*<\/w:t><\/w:r>/g;
-  let i = 0;
-  paragraph = paragraph.replace(
-    redRun,
-    (_m, attrs: string | undefined, before: string, after: string) =>
-      i++ === 0
-        ? `<w:r${attrs ?? ""}><w:rPr>${before}<w:b/><w:bCs/>${after}</w:rPr><w:t xml:space="preserve">${escapeXml(asuransi)}</w:t></w:r>`
-        : ""
-  );
-  if (i === 0) return documentXml;
-  paragraph = paragraph
-    .replace("<w:t>Ditanggung oleh [</w:t>", '<w:t xml:space="preserve">Ditanggung oleh </w:t>')
-    .replace("<w:t>].</w:t>", "<w:t>.</w:t>");
-
-  return documentXml.slice(0, headingEnd) + paragraph + documentXml.slice(valueEnd);
-}
-
 function demurrageClauseText(dendaDemurrage: number): string {
   return dendaDemurrage > 0
     ? `Rp. ${formatRupiahAmount(
@@ -1081,14 +970,6 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
     xml = injectMhuDeadfreightRuns(xml, agreement.deadfreight);
     xml = injectMhuUangTambangRuns(xml, agreement.uangTambang);
     xml = injectMhuDemurrageRuns(xml, agreement.dendaDemurrage);
-    xml = injectMhuAsuransiRuns(
-      xml,
-      /ASURANSI <\/w:t><\/w:r>(?:(?!<\/w:p>)[\s\S])*?KAPAL DAN\/ATAU TONGKANG<\/w:t>/,
-      agreement.asuransiKapal
-    );
-    xml = injectMhuAsuransiRuns(xml, /ASURANSI BARANG \(<\/w:t>/, agreement.asuransiCargo);
-    xml = injectMhuAsuransiRuns(xml, /KEAGENAN /, agreement.keagenanKapal);
-    xml = injectMhuRekeningRuns(xml, [agreement.namaBank, agreement.pemilikRekening, agreement.nomorRekening]);
     xml = injectMhuHeadingValueRuns(xml, "PELABUHAN MUAT", agreement.jettyMuat);
     xml = injectMhuHeadingValueRuns(xml, "PELABUHAN BONGKAR", agreement.jettyBongkar);
     xml = injectMhuTanggalRuns(xml, new Date());
