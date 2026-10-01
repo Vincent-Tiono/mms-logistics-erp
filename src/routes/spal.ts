@@ -14,6 +14,7 @@ import {
 } from "../services/spal-vendor-contract.service.js";
 import {
   buildSpalDocx,
+  getSpalJettyNames,
   buildSpalFilename,
   createSpalAgreement,
   deleteSpalAgreement,
@@ -171,7 +172,10 @@ export async function spalRoutes(app: FastifyInstance) {
         if (!agreement) {
           return reply.code(404).send("Data SPAL tidak ditemukan.");
         }
-        const buffer = buildSpalDocx(agreement);
+        const buffer = buildSpalDocx(
+          agreement,
+          await getSpalJettyNames(pool, agreement)
+        );
         return reply
           .type(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -483,7 +487,10 @@ export async function spalRoutes(app: FastifyInstance) {
         });
       }
 
-      const buffer = buildSpalDocx(agreement!);
+      const buffer = buildSpalDocx(
+        agreement!,
+        await getSpalJettyNames(pool, agreement!)
+      );
       return reply
         .type(
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

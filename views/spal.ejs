@@ -202,7 +202,7 @@
           <input type="hidden" id="kode_customer" name="kode_customer" value="<%= formValues.kode_customer %>">
         </div>
         <div class="col-md-4">
-          <label for="kesediaan_kapal_digabung" class="form-label mb-1">Kesediaan Kapal Digabung?</label>
+          <label for="kesediaan_kapal_digabung" class="form-label mb-1" data-std="Kesediaan Kapal Digabung?" data-mhu="Laycan Digabung?">Kesediaan Kapal Digabung?</label>
           <select id="kesediaan_kapal_digabung" name="kesediaan_kapal_digabung" class="form-select" required>
             <option value="">-- pilih --</option>
             <option value="ya" <%= formValues.kesediaan_kapal_digabung === 'ya' ? 'selected' : '' %>>Iya</option>
@@ -235,11 +235,11 @@
                   </select>
                 </div>
                 <div class="kapal-kesediaan-field flex-shrink-0" style="width:140px; <%= kapalDigabungYa ? 'display:none' : '' %>">
-                  <label class="form-label mb-1 small">Kesediaan Mulai</label>
+                  <label class="form-label mb-1 small" data-std="Kesediaan Mulai" data-mhu="Laycan Start">Kesediaan Mulai</label>
                   <input type="date" name="kapal_kesediaan_mulai" class="form-control" value="<%= pair.mulai || '' %>" <%= kapalDigabungYa ? '' : 'required' %>>
                 </div>
                 <div class="kapal-kesediaan-field flex-shrink-0" style="width:140px; <%= kapalDigabungYa ? 'display:none' : '' %>">
-                  <label class="form-label mb-1 small">Kesediaan Selesai</label>
+                  <label class="form-label mb-1 small" data-std="Kesediaan Selesai" data-mhu="Laycan End">Kesediaan Selesai</label>
                   <input type="date" name="kapal_kesediaan_selesai" class="form-control" value="<%= pair.selesai || '' %>" <%= kapalDigabungYa ? '' : 'required' %>>
                 </div>
                 <button type="button" class="btn btn-outline-danger btnRemoveKapal flex-shrink-0"<%= i === 0 ? ' style="visibility:hidden"' : '' %>>&times;</button>
@@ -364,7 +364,14 @@
         var op = document.getElementById('operator_select');
         if (op) op.dispatchEvent(new Event('change'));
       }
+      applyMhuLabels();
       syncDeadfreight();
+    }
+    function applyMhuLabels() {
+      var isMhu = document.getElementById('kode_customer').value === 'MHU';
+      document.querySelectorAll('#spalForm label[data-mhu]').forEach(function (el) {
+        el.textContent = isMhu ? el.dataset.mhu : el.dataset.std;
+      });
     }
     applyMhuMode();
 
@@ -1107,7 +1114,7 @@
             <th class="py-3 px-4">Nomor</th>
             <th class="py-3 px-4">Operator</th>
             <th class="py-3 px-4">Customer</th>
-            <th class="py-3 px-4">Kesediaan Kapal Digabung?</th>
+            <th class="py-3 px-4">Laycan Digabung?</th>
             <th class="py-3 px-4">Kapal</th>
             <th class="py-3 px-4">Pelabuhan Muat</th>
             <th class="py-3 px-4">Pelabuhan Bongkar</th>
@@ -1168,11 +1175,11 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary spal-kapal-add">+ Kapal</button>
                 <div class="spal-top-kesediaan" style="gap:.25rem; margin-top:.25rem; display:<%= rowDigabungYa ? 'flex' : 'none' %>">
                   <div>
-                    <label class="form-label mb-1 small">Kesediaan Mulai</label>
+                    <label class="form-label mb-1 small">Laycan Start</label>
                     <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_mulai" value="<%= row.kesediaanKapalMulai %>">
                   </div>
                   <div>
-                    <label class="form-label mb-1 small">Kesediaan Selesai</label>
+                    <label class="form-label mb-1 small">Laycan End</label>
                     <input type="date" class="form-control form-control-sm spal-edit" style="min-width:150px" data-field="kesediaan_kapal_selesai" value="<%= row.kesediaanKapalSelesai %>">
                   </div>
                 </div>

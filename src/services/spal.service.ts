@@ -951,7 +951,28 @@ function injectMhuTanggalRuns(documentXml: string, now: Date): string {
   return documentXml.slice(0, tailStart) + tail + documentXml.slice(tailEnd);
 }
 
-export function buildSpalDocx(agreement: SpalAgreement): Buffer {
+/** Jetty "Nama Panjang" for the docx Pelabuhan Muat/Bongkar fields; falls back
+ * to the jetty code when the Jetty module has no row for it. */
+export async function getSpalJettyNames(
+  pool: Pool,
+  agreement: Pick<SpalAgreement, "jettyMuat" | "jettyBongkar">
+): Promise<{ muat: string; bongkar: string }> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT jetty, nama_panjang FROM jetty WHERE jetty IN (?, ?)",
+    [agreement.jettyMuat, agreement.jettyBongkar]
+  );
+  const nama = (code: string) =>
+    String(rows.find((r) => r.jetty === code)?.nama_panjang ?? "").trim() || code;
+  return { muat: nama(agreement.jettyMuat), bongkar: nama(agreement.jettyBongkar) };
+}
+
+export function buildSpalDocx(
+  agreement: SpalAgreement,
+  jettyNames: { muat: string; bongkar: string } = {
+    muat: agreement.jettyMuat,
+    bongkar: agreement.jettyBongkar,
+  }
+): Buffer {
   const templates =
     agreement.kodeCustomer === MHU_KODE_CUSTOMER
       ? MHU_TEMPLATE_PATHS
@@ -970,8 +991,8 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
     xml = injectMhuDeadfreightRuns(xml, agreement.deadfreight);
     xml = injectMhuUangTambangRuns(xml, agreement.uangTambang);
     xml = injectMhuDemurrageRuns(xml, agreement.dendaDemurrage);
-    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN MUAT", agreement.jettyMuat);
-    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN BONGKAR", agreement.jettyBongkar);
+    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN MUAT", jettyNames.muat);
+    xml = injectMhuHeadingValueRuns(xml, "PELABUHAN BONGKAR", jettyNames.bongkar);
     xml = injectMhuTanggalRuns(xml, new Date());
   }
 
@@ -990,8 +1011,8 @@ export function buildSpalDocx(agreement: SpalAgreement): Buffer {
       Math.round(agreement.uangTambang)
     )} Rupiah Per Metrik Ton`,
     "%%DEADFREIGHT%%": `${formatRupiahAmount(agreement.deadfreight)} MT`,
-    "%%JETTY_MUAT%%": agreement.jettyMuat,
-    "%%JETTY_BONGKAR%%": agreement.jettyBongkar,
+    "%%JETTY_MUAT%%": jettyNames.muat,
+    "%%JETTY_BONGKAR%%": jettyNames.bongkar,
     "%%POSISI_KAPAL%%": agreement.posisiKapal,
     "%%TOTAL_HARI_MUAT_BONGKAR%%": agreement.totalHariMuatBongkar,
     "%%DEMURRAGE_CLAUSE%%": demurrageClause,
