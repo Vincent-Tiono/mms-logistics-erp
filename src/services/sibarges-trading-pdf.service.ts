@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import archiver from "archiver";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import PDFDocument from "pdfkit";
+import { addDaysYmd } from "../lib/date.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.join(__dirname, "..", "..");
@@ -101,14 +102,9 @@ function formatDmySpace(ymd: string | null): string {
   return `${m[3]} ${MONTH_ABBR[Number(m[2]) - 1] ?? ""} ${m[1].slice(2)}`;
 }
 
-function formatDmySlash(ymd: string | null): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((ymd ?? "").trim());
-  if (!m) return "";
-  return `${m[3]}/${MONTH_ABBR[Number(m[2]) - 1] ?? ""}/${m[1].slice(2)}`;
-}
-
-function formatDocumentDate(datetime: string | null): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((datetime ?? "").trim());
+function formatDocumentDate(ymd: string | null): string {
+  const prev = addDaysYmd((ymd ?? "").trim().slice(0, 10), -1);
+  const m = prev ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(prev) : null;
   if (!m) return "";
   return `${m[3]} ${(MONTH_ABBR[Number(m[2]) - 1] ?? "").toUpperCase()} ${m[1]}`;
 }
@@ -203,7 +199,7 @@ export function renderSibargesTradingPdf(row: SibargesTradingPdfRow): Promise<Bu
       // logo missing/unreadable: continue without it
     }
 
-    const date = formatDocumentDate(row.created_at) || "[Date]";
+    const date = formatDocumentDate(row.laycan_start) || "[Date]";
     const siNo = (row.si_no ?? "").trim() || "[No.]";
     const shipperPt = (row.shipper_pt ?? "").trim();
     const shipperName = (row.shipper_name ?? "").trim();
@@ -222,7 +218,7 @@ export function renderSibargesTradingPdf(row: SibargesTradingPdfRow): Promise<Bu
     const laycanStart = formatDmySpace(row.laycan_start);
     const laycanEnd = formatDmySpace(row.laycan_end);
     const laycan = laycanStart || laycanEnd ? `${laycanStart} - ${laycanEnd}` : "[Laycan]";
-    const bargeWindow = formatDmySlash(row.laycan_start) || "[Barge Window]";
+    const bargeWindow = formatDmySpace(row.laycan_start) || "[Barge Window]";
     const descriptionOfGoods = (row.description_of_goods ?? "").trim() || "[Description of Goods]";
     const qty = Number(row.quantity ?? 0);
     const quantity =
