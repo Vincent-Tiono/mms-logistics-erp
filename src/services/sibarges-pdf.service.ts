@@ -188,7 +188,7 @@ export function getSibargesPdfFields(row: SibargesPdfRow): PdfField[] {
     { label: "Laycan", value: laycan },
     {
       label: "Shipper",
-      value: `${row.shipper_pt ?? ""} ${row.shipper_name ?? ""}`.replace(/\s+/g, " ").trim(),
+      value: [(row.shipper_pt ?? "").trim(), (row.shipper_name ?? "").trim()].filter(Boolean).join("\n"),
     },
     { label: "Laycan Start", value: row.laycan_start ?? "" },
     { label: "Laycan End", value: row.laycan_end ?? "" },
@@ -293,9 +293,15 @@ export function renderSibargesPdf(row: SibargesPdfRow): Promise<Buffer> {
 
     const addRow = (label: string, value: string) => {
       const y = doc.y;
-      doc.font("Helvetica").text(label, marginLeft, y, { width: labelWidth, lineBreak: false });
-      doc.text(":", marginLeft + labelWidth, y, { lineBreak: false });
-      doc.text(value || " ", valueX, y, { width: valueWidth });
+      const text = value || " ";
+      doc.font("Helvetica");
+      const lineHeight = doc.currentLineHeight();
+      const valueHeight = doc.heightOfString(text, { width: valueWidth });
+      // multi-line value: vertically center label and colon against it
+      const labelY = valueHeight >= lineHeight * 1.5 ? y + (valueHeight - lineHeight) / 2 : y;
+      doc.text(label, marginLeft, labelY, { width: labelWidth, lineBreak: false });
+      doc.text(":", marginLeft + labelWidth, labelY, { lineBreak: false });
+      doc.text(text, valueX, y, { width: valueWidth });
       doc.moveDown(0.5);
     };
 
