@@ -4,6 +4,10 @@ import { verifyCredentials } from "../services/auth.service.js";
 import { requireAuth } from "../plugins/session.js";
 
 export async function authRoutes(app: FastifyInstance) {
+  app.get("/", async (req, reply) => {
+    return reply.redirect(req.session.username ? "/home" : "/login");
+  });
+
   app.get("/login", async (req, reply) => {
     if (req.session.username) {
       return reply.redirect("/home");
